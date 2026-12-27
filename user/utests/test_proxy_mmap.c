@@ -12,9 +12,9 @@
 #include <unistd.h>
 
 /* Imported from libufedm-dev */
-#include "proxy_dev.h"
-#include "linux-mtd/proxy_ioctl.h"
-#include "linux-mtd/shared_mem.h"
+#include "linux-proxy-mtd/proxy_ioctl.h"
+#include "linux-proxy-mtd/shared_mem.h"
+#include "ufedm_proxy_dev.h"
 
 static void test_invalid_mmap_non_shared(int fd, size_t shm_region_size)
 {

@@ -15,9 +15,9 @@
 #include <linux/types.h>
 
 /* Imported from libufedm-dev */
-#include "linux-mtd/proxy_ioctl.h"
-#include "linux-mtd/shared_mem.h"
-#include "linux-mtd/shm_slot.h"
+#include "linux-proxy-mtd/proxy_ioctl.h"
+#include "linux-proxy-mtd/shared_mem.h"
+#include "linux-proxy-mtd/shm_slot.h"
 
 #define PROXY_DEVICE_NAME "ufedm_proxy"
 

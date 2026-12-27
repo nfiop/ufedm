@@ -14,9 +14,9 @@
 #include <unistd.h>
 
 /* Imported from libufedm-dev */
-#include "proxy_dev.h"
-#include "linux-mtd/proxy_ioctl.h"
-#include "linux-mtd/proxy_queue.h"
+#include "linux-proxy-mtd/proxy_ioctl.h"
+#include "linux-proxy-mtd/proxy_queue.h"
+#include "ufedm_proxy_dev.h"
 
 static int __test_proxy_get_mtd_info_cmd(int fd)
 {

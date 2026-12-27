@@ -30,7 +30,7 @@
 #include <unistd.h>
 
 /* Imported from libufedm-dev */
-#include "linux-mtd/defs.h"
+#include "linux-proxy-mtd/defs.h"
 
 /*
  * invparity is a 256 byte table that contains the odd parity

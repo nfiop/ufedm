@@ -18,9 +18,9 @@
 #include "proxy_device/io.h"
 
 /* Imported from libufedm-dev */
-#include "linux-mtd/proxy_ioctl.h"
-#include "linux-mtd/proxy_queue.h"
-#include "linux-mtd/shm_slot.h"
+#include "linux-proxy-mtd/proxy_ioctl.h"
+#include "linux-proxy-mtd/proxy_queue.h"
+#include "linux-proxy-mtd/shm_slot.h"
 
 static int proxy_chrdev_open(struct inode *inode, struct file *filp)
 {

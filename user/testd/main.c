@@ -24,16 +24,14 @@
 #include <unistd.h>
 
 /* Imported from libufedm-dev */
-#include "proxy_dev.h"
-#include "linux-mtd/proxy_ioctl.h"
-#include "linux-mtd/shared_mem.h"
+#include "linux-proxy-mtd/proxy_ioctl.h"
+#include "linux-proxy-mtd/shared_mem.h"
+#include "ufedm_proxy_dev.h"
 
 extern int ecc_sw_hamming_calculate(const unsigned char *buf,
     unsigned int step_size, unsigned char *code, bool sm_order);
 extern int ecc_sw_hamming_correct(unsigned char *buf, unsigned char *read_ecc,
     unsigned char *calc_ecc, unsigned int step_size, bool sm_order);
-
-static int s_errno_rc;
 
 struct program_params {
 	int verbose;
@@ -201,7 +199,7 @@ static transform_answer_t hamming_write_process(const struct shm_slot_hdr *hdr,
 	    __func__, hdr->datalen, oob_retlen);
 	context_res->data_retlen = hdr->datalen;
 	context_res->oob_retlen = oob_retlen;
-	context_res->errno_rc = 0;
+	context_res->positive_errno_rc = 0;
 	return ANSWER_ACK;
 }
 
@@ -266,11 +264,11 @@ static transform_answer_t hamming_read_process(const struct shm_slot_hdr *hdr,
 	    __func__, hdr->datalen, hdr->ooblen);
 	context_res->data_retlen = hdr->datalen;
 	context_res->oob_retlen = hdr->ooblen;
-	context_res->errno_rc = 0;
+	context_res->positive_errno_rc = 0;
 	return ANSWER_ACK;
 }
 
-static transform_answer_t dummy_read_write_nack_process(
+static transform_answer_t dummy_read_nack_process(
     const struct shm_slot_hdr *hdr, u8 *raw_page_buf,
     struct transform_context_results *context_res, void *priv)
 {
@@ -278,7 +276,28 @@ static transform_answer_t dummy_read_write_nack_process(
 	(void)hdr;
 	(void)raw_page_buf;
 	(void)priv;
-	context_res->errno_rc = s_errno_rc;
+	context_res->positive_errno_rc = prog_params.nack_reads_errno;
+
+	if (prog_params.timeout) {
+		// FIXME: 3 seconds feel arbitrary, but should work for now...
+		struct timespec ts;
+		ts.tv_sec = 3;
+		ts.tv_nsec = 0;
+		nanosleep(&ts, NULL);
+	}
+
+	return ANSWER_NACK;
+}
+
+static transform_answer_t dummy_write_nack_process(
+    const struct shm_slot_hdr *hdr, u8 *raw_page_buf,
+    struct transform_context_results *context_res, void *priv)
+{
+	/* Unused */
+	(void)hdr;
+	(void)raw_page_buf;
+	(void)priv;
+	context_res->positive_errno_rc = prog_params.nack_writes_errno;
 
 	if (prog_params.timeout) {
 		// FIXME: 3 seconds feel arbitrary, but should work for now...
@@ -303,16 +322,16 @@ static int create_queues(struct proxy_device_state *state)
 	func_ops.read = hamming_read_process;
 
 	if (prog_params.nack_writes_errno != 0) {
-		func_ops.write = dummy_read_write_nack_process;
+		func_ops.write = dummy_write_nack_process;
 	}
 
 	if (prog_params.nack_reads_errno != 0) {
-		func_ops.read = dummy_read_write_nack_process;
+		func_ops.read = dummy_read_nack_process;
 	}
 
 	if (prog_params.timeout) {
-		func_ops.read = dummy_read_write_nack_process;
-		func_ops.write = dummy_read_write_nack_process;
+		func_ops.read = dummy_read_nack_process;
+		func_ops.write = dummy_write_nack_process;
 	}
 
 	if (prog_params.exit_on_error) {
@@ -320,7 +339,7 @@ static int create_queues(struct proxy_device_state *state)
 	}
 
 	return proxy_device_initialize_queues(
-	    state, queues, PROXY_MAX_QUEUES_COUNT, &func_ops, NULL, NULL);
+	    state, queues, PROXY_MAX_QUEUES_COUNT, &func_ops, NULL, NULL, NULL);
 }
 
 static int parse_uint(const char *s, unsigned int *out)

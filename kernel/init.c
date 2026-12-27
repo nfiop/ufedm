@@ -13,7 +13,7 @@
 #include "upper_mtd/device.h"
 
 /* Imported from libufedm-dev */
-#include "linux-mtd/defs.h"
+#include "linux-proxy-mtd/defs.h"
 
 MODULE_LICENSE("GPL");
 MODULE_AUTHOR("Liav A");

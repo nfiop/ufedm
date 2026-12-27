@@ -16,8 +16,8 @@
 #include "proxy_device/device.h"
 
 /* Imported from libufedm-dev */
-#include "linux-mtd/proxy_ioctl.h"
-#include "linux-mtd/proxy_queue.h"
+#include "linux-proxy-mtd/proxy_ioctl.h"
+#include "linux-proxy-mtd/proxy_queue.h"
 
 struct protected_eventfd_ctx *proxy_eventfd_ctx_based_on_type_and_slot(
     struct ufedm_proxy_device *dev, enum proxy_queue_type type,

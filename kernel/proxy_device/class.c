@@ -13,7 +13,7 @@
 #include "proxy_device/class.h"
 
 /* Imported from libufedm-dev */
-#include "linux-mtd/defs.h"
+#include "linux-proxy-mtd/defs.h"
 
 struct prox_dev_class {
 	struct class *device_class;
