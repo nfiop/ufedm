@@ -32,9 +32,14 @@ Instead, we generate them ourselves, for multiple purposes -
 
    It should be useful later on when `ufedm-server` is completed, and a
    `ufedm-client` program is written to serve as a connector on a host
-   machine. In such case, the client will connect to the server, and any
-   I/O transcation will be intercepted by the proxy MTD and translated to
-   a network request to the `ufedm-server`.
+   machine. In such case, the client will connect to the target machine
+   which runs the ufedm-server, and any I/O transcation on the host machine
+   will be intercepted by the proxy MTD and translated to a network request
+   to the server.
+
+   For target machines with old kernels, ufedm might not be appropriate, so
+   in such case, ufedm-server can spawn user-emulated proxy MTDs and redirect
+   I/O to an underlying physical MTD instead.
 
 ### Static vs Dynamic mode - Use cases & examples
 
