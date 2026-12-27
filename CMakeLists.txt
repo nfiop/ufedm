@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.20)
 
+# Linux 6.13 is the first kernel version with support for MO= flag
+# in the Kbuild system. This might be bumped up, as time progress
+# and I don't intend to support older kernels.
+set(MIN_KERNEL_VERSION "6.13")
+
 # --------------------------------------------------
 # Buildroot vs Native (host) mode selection
 # --------------------------------------------------
@@ -69,6 +74,7 @@ if(NATIVE_MODE)
     set(KERNEL_MAKE_ARGS
         -C ${LINUX_TREE}
 	    M=${KERNEL_MODULE_SRC}
+        MO=${CMAKE_BINARY_DIR}/kmod
         modules
     )
 
@@ -115,6 +121,7 @@ else()
     set(KERNEL_MAKE_ARGS
         -C ${LINUX_TREE}
 	    M=${KERNEL_MODULE_SRC}
+        MO=${CMAKE_BINARY_DIR}/kmod
         ARCH=${KERNEL_ARCH}
         CROSS_COMPILE=${CROSS_COMPILE}
         modules
@@ -122,14 +129,38 @@ else()
 
 endif()
 
-add_custom_target(kernel_module ALL
-    COMMAND ${CMAKE_MAKE_PROGRAM} ${KERNEL_MAKE_ARGS}
+# Check kernel version now
+execute_process(
+    COMMAND make -s -C "${LINUX_TREE}" kernelversion
+    OUTPUT_VARIABLE KERNEL_VERSION
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+    RESULT_VARIABLE KERNEL_VERSION_RESULT
+)
 
+# There could be a problem fetching the version, so exit now
+if(NOT KERNEL_VERSION_RESULT EQUAL 0 OR KERNEL_VERSION STREQUAL "")
+    message(FATAL_ERROR
+        "Cannot determine kernel version from: ${LINUX_TREE}"
+    )
+endif()
+
+# Or it's just an old kernel...
+if(KERNEL_VERSION VERSION_LESS MIN_KERNEL_VERSION)
+    message(FATAL_ERROR
+        "Kernel ${KERNEL_VERSION} is too old. "
+        "Minimum supported version is ${MIN_KERNEL_VERSION}."
+    )
+endif()
+
+add_custom_target(kernel_module ALL
     COMMAND ${CMAKE_COMMAND} -E make_directory
             ${CMAKE_BINARY_DIR}/kmod
 
+    COMMAND ${CMAKE_MAKE_PROGRAM} ${KERNEL_MAKE_ARGS}
+
     COMMAND ${CMAKE_COMMAND} -E copy
-    	    ${KERNEL_MODULE_SRC}/ufedm.ko
+    	    ${CMAKE_BINARY_DIR}/kmod/ufedm.ko
     	    ${KMOD_STAGE}/
 
     WORKING_DIRECTORY ${KERNEL_MODULE_SRC}
@@ -137,9 +168,13 @@ add_custom_target(kernel_module ALL
 )
 
 add_custom_target(kernel_module_clean
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+            ${CMAKE_BINARY_DIR}/kmod
+
     COMMAND ${CMAKE_MAKE_PROGRAM}
 	-C ${LINUX_TREE}
 	M=${KERNEL_MODULE_SRC}
+    MO=${CMAKE_BINARY_DIR}/kmod
         clean
 
     WORKING_DIRECTORY ${KERNEL_MODULE_SRC}
