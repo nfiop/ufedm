@@ -378,10 +378,10 @@ int proxy_chrdev_create(dev_t devno, struct ufedm_proxy_device *dev)
 {
 	int ret;
 
-	cdev_init(&dev->ring_cdev, &fops);
-	dev->ring_cdev.owner = THIS_MODULE;
+	cdev_init(&dev->proxy_cdev, &fops);
+	dev->proxy_cdev.owner = THIS_MODULE;
 
-	ret = cdev_add(&dev->ring_cdev, devno, 1);
+	ret = cdev_add(&dev->proxy_cdev, devno, 1);
 	if (ret != 0)
 		goto error_cdev_add;
 
@@ -393,5 +393,5 @@ error_cdev_add:
 
 void proxy_chrdev_destory(struct ufedm_proxy_device *dev)
 {
-	cdev_del(&dev->ring_cdev);
+	cdev_del(&dev->proxy_cdev);
 }

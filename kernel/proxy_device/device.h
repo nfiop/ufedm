@@ -178,7 +178,7 @@ struct ufedm_proxy_device {
 	struct device *device;
 	struct class *device_class;
 
-	struct cdev ring_cdev;
+	struct cdev proxy_cdev;
 	dev_t devno;
 
 	atomic_t already_open;
