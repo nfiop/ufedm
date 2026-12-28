@@ -27,34 +27,34 @@ static int proxy_chrdev_open(struct inode *inode, struct file *filp)
 	dev_t dev = inode->i_rdev;
 	int minor = MINOR(dev);
 
-	struct ufedm_proxy_device *prox_dev =
+	struct ufedm_proxy_device *proxy_dev =
 	    proxy_device_resolve_by_minor(minor);
-	if (!prox_dev)
+	if (!proxy_dev)
 		return -ENODEV;
 
-	mutex_lock(&prox_dev->shm_mapping.lock);
+	mutex_lock(&proxy_dev->shm_mapping.lock);
 
-	if (prox_dev->shm_mapping.revoked) {
-		mutex_unlock(&prox_dev->shm_mapping.lock);
+	if (proxy_dev->shm_mapping.revoked) {
+		mutex_unlock(&proxy_dev->shm_mapping.lock);
 		return -EIO;
 	}
 
-	mutex_unlock(&prox_dev->shm_mapping.lock);
+	mutex_unlock(&proxy_dev->shm_mapping.lock);
 
 	// Don't allow opening more than once, as we can't really
 	// handle multiple clients anyway.
-	if (atomic_cmpxchg(&prox_dev->already_open, 0, 1)) {
+	if (atomic_cmpxchg(&proxy_dev->already_open, 0, 1)) {
 		return -EBUSY;
 	}
 
-	filp->private_data = prox_dev;
+	filp->private_data = proxy_dev;
 	return 0;
 }
 
 static int proxy_chrdev_release(struct inode *inode, struct file *filp)
 {
-	struct ufedm_proxy_device *prox_dev = filp->private_data;
-	atomic_set(&prox_dev->already_open, 0);
+	struct ufedm_proxy_device *proxy_dev = filp->private_data;
+	atomic_set(&proxy_dev->already_open, 0);
 	return 0;
 }
 
@@ -169,18 +169,18 @@ static long proxy_chrdev_ioctl(
     struct file *filp, unsigned int cmd, unsigned long arg)
 {
 	int ret;
-	struct ufedm_proxy_device *prox_dev = filp->private_data;
+	struct ufedm_proxy_device *proxy_dev = filp->private_data;
 	struct mtd_info *backend;
 
-	WARN_ON(prox_dev == NULL);
-	if (prox_dev == NULL)
+	WARN_ON(proxy_dev == NULL);
+	if (proxy_dev == NULL)
 		return -EIO;
 
-	backend = prox_dev->backend_dev;
+	backend = proxy_dev->backend_dev;
 
 	switch (cmd) {
 	case PROXY_IOC_GET_STATS: {
-		if (copy_to_user((void __user *)arg, &prox_dev->stats,
+		if (copy_to_user((void __user *)arg, &proxy_dev->stats,
 			sizeof(struct proxy_stats))) {
 			ret = -EFAULT;
 			goto exit;
@@ -190,7 +190,7 @@ static long proxy_chrdev_ioctl(
 		goto exit;
 	}
 	case PROXY_IOC_GET_SHM_INFO: {
-		if (copy_to_user((void __user *)arg, &prox_dev->shm_info,
+		if (copy_to_user((void __user *)arg, &proxy_dev->shm_info,
 			sizeof(struct proxy_shm_info))) {
 			ret = -EFAULT;
 			goto exit;
@@ -201,7 +201,7 @@ static long proxy_chrdev_ioctl(
 	}
 
 	case PROXY_IOC_GET_MTD_INFO: {
-		if (copy_to_user((void __user *)arg, &prox_dev->mtd_info,
+		if (copy_to_user((void __user *)arg, &proxy_dev->mtd_info,
 			sizeof(struct proxy_mtd_info))) {
 			ret = -EINVAL;
 			goto exit;
@@ -217,7 +217,7 @@ static long proxy_chrdev_ioctl(
 			sizeof(struct proxy_shm_queue_info)))
 			return -EFAULT;
 
-		ret = proxy_device_fill_queue_info(prox_dev, &tmp);
+		ret = proxy_device_fill_queue_info(proxy_dev, &tmp);
 		if (ret < 0)
 			goto exit;
 
@@ -236,7 +236,7 @@ static long proxy_chrdev_ioctl(
 			&tmp, (int __user *)arg, sizeof(struct proxy_ack)))
 			return -EFAULT;
 
-		ret = proxy_device_ack_request(prox_dev, &tmp);
+		ret = proxy_device_ack_request(proxy_dev, &tmp);
 		goto exit;
 	}
 
@@ -246,7 +246,7 @@ static long proxy_chrdev_ioctl(
 			&tmp, (int __user *)arg, sizeof(struct proxy_nack)))
 			return -EFAULT;
 
-		ret = proxy_device_nack_request(prox_dev, &tmp);
+		ret = proxy_device_nack_request(proxy_dev, &tmp);
 		goto exit;
 	}
 
@@ -262,7 +262,7 @@ static long proxy_chrdev_ioctl(
 			return -EINVAL;
 
 		ctx = proxy_eventfd_ctx_based_on_type_and_slot(
-		    prox_dev, tmp.type, tmp.slot_idx);
+		    proxy_dev, tmp.type, tmp.slot_idx);
 
 		if (ctx == NULL) {
 			ret = -EINVAL;
@@ -285,7 +285,7 @@ static long proxy_chrdev_ioctl(
 			return -EINVAL;
 
 		ctx = proxy_eventfd_ctx_based_on_type_and_slot(
-		    prox_dev, tmp.type, tmp.slot_idx);
+		    proxy_dev, tmp.type, tmp.slot_idx);
 
 		if (ctx == NULL) {
 			ret = -EINVAL;
@@ -303,7 +303,7 @@ static long proxy_chrdev_ioctl(
 			sizeof(struct proxy_upper_mtd_write_req)))
 			return -EFAULT;
 
-		ret = proxy_device_upper_write(prox_dev, &tmp);
+		ret = proxy_device_upper_write(proxy_dev, &tmp);
 		if (ret < 0)
 			goto exit;
 
@@ -323,7 +323,7 @@ static long proxy_chrdev_ioctl(
 		if (copy_from_user(&tmp, (int __user *)arg, sizeof(tmp)))
 			return -EFAULT;
 
-		ret = proxy_device_upper_read(prox_dev, &tmp);
+		ret = proxy_device_upper_read(proxy_dev, &tmp);
 		if (ret < 0)
 			goto exit;
 
@@ -343,7 +343,7 @@ static long proxy_chrdev_ioctl(
 		if (copy_from_user(&tmp, (int __user *)arg,
 			sizeof(struct proxy_mtd_erase_req)))
 			return -EFAULT;
-		ret = proxy_device_erase_backing_mtd(prox_dev, &tmp);
+		ret = proxy_device_erase_backing_mtd(proxy_dev, &tmp);
 		goto exit;
 	};
 

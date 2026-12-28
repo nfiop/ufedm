@@ -15,14 +15,14 @@
 /* Imported from libufedm-dev */
 #include "linux-proxy-mtd/defs.h"
 
-struct prox_dev_class {
+struct proxy_dev_class {
 	struct class *device_class;
 	struct ufedm_proxy_device *devs;
 	size_t count;
 	dev_t devno;
 };
 
-static struct prox_dev_class s_prox_dev_class;
+static struct proxy_dev_class s_proxy_dev_class;
 
 struct ufedm_proxy_device *proxy_device_resolve_by_minor(size_t minor)
 {
@@ -30,12 +30,12 @@ struct ufedm_proxy_device *proxy_device_resolve_by_minor(size_t minor)
 	// so we don't anything sophisticated here.
 	// This is all guaranteed by the creation seqeunce in the
 	// add_devices function.
-	if (minor >= s_prox_dev_class.count)
+	if (minor >= s_proxy_dev_class.count)
 		return NULL;
-	return &s_prox_dev_class.devs[minor];
+	return &s_proxy_dev_class.devs[minor];
 }
 
-static void remove_devices(struct prox_dev_class *dev_class, int max_idx)
+static void remove_devices(struct proxy_dev_class *dev_class, int max_idx)
 {
 	for (int idx = 0; idx < max_idx; idx++) {
 		proxy_device_destroy(&dev_class->devs[idx]);
@@ -61,7 +61,7 @@ static void init_mtd_info(
 	memset(dev->mtd_info.reserved, 0, sizeof(__u32) * 3);
 }
 
-static int add_devices(struct prox_dev_class *dev_class, int *max_idx)
+static int add_devices(struct proxy_dev_class *dev_class, int *max_idx)
 {
 	int major;
 	int ret;
@@ -111,7 +111,7 @@ static int add_devices(struct prox_dev_class *dev_class, int *max_idx)
 	return 0;
 }
 
-static int alloc_array(struct prox_dev_class *dev_class)
+static int alloc_array(struct proxy_dev_class *dev_class)
 {
 	// Protect against 0 - which is invalid.
 	if (dev_class->count == 0)
@@ -126,7 +126,7 @@ static int alloc_array(struct prox_dev_class *dev_class)
 	return 0;
 }
 
-static int proxy_device_class_create_devices(struct prox_dev_class *dev_class)
+static int proxy_device_class_create_devices(struct proxy_dev_class *dev_class)
 {
 	int device_idx;
 	int ret;
@@ -153,23 +153,23 @@ int proxy_device_class_init(size_t dev_count)
 {
 	int ret;
 
-	s_prox_dev_class.device_class = class_create("ufedm_proxy");
-	if (IS_ERR(s_prox_dev_class.device_class))
-		return PTR_ERR(s_prox_dev_class.device_class);
+	s_proxy_dev_class.device_class = class_create("ufedm_proxy");
+	if (IS_ERR(s_proxy_dev_class.device_class))
+		return PTR_ERR(s_proxy_dev_class.device_class);
 
-	s_prox_dev_class.count = dev_count;
-	ret = alloc_array(&s_prox_dev_class);
+	s_proxy_dev_class.count = dev_count;
+	ret = alloc_array(&s_proxy_dev_class);
 	if (ret != 0)
 		goto failed_allocating_array;
 
-	ret = proxy_device_class_create_devices(&s_prox_dev_class);
+	ret = proxy_device_class_create_devices(&s_proxy_dev_class);
 	if (ret != 0)
 		goto failed_creating_devices;
 
 	return 0;
 
 failed_creating_devices:
-	kvfree(s_prox_dev_class.devs);
+	kvfree(s_proxy_dev_class.devs);
 failed_allocating_array:
 	return ret;
 }
@@ -177,9 +177,11 @@ failed_allocating_array:
 void proxy_device_class_exit(void)
 {
 	// We do these in revese to proxy_device_class_create_devices flow
-	remove_devices(&s_prox_dev_class, s_prox_dev_class.count);
-	unregister_chrdev_region(s_prox_dev_class.devno, s_prox_dev_class.count);
+	remove_devices(&s_proxy_dev_class, s_proxy_dev_class.count);
+	unregister_chrdev_region(
+	    s_proxy_dev_class.devno, s_proxy_dev_class.count);
 
-	kvfree(s_prox_dev_class.devs); // free the allocated array for all devices
-	class_destroy(s_prox_dev_class.device_class);
+	kvfree(
+	    s_proxy_dev_class.devs); // free the allocated array for all devices
+	class_destroy(s_proxy_dev_class.device_class);
 }
