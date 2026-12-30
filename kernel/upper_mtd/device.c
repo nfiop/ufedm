@@ -156,7 +156,7 @@ static int upper_read_oob(
 
 		// Start with a "cleaned-up" NAND shadow page buffer.
 		memset(slot->shadow_data_and_oob_buf, 0xFF,
-		    proxy_dev->page_data_size + proxy_dev->page_data_size);
+		    proxy_dev->page_data_size + proxy_dev->page_oob_size);
 
 		raw_ops.mode = MTD_OPS_RAW;
 		raw_ops.len = proxy_dev->page_data_size;
