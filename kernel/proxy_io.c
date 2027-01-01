@@ -653,7 +653,7 @@ int proxy_device_upper_write(
 			goto exit_free_buffer;
 		}
 
-		ret = mtd_write(upper_mtd, length, io_len, &retlen, kbuf);
+		ret = mtd_write(upper_mtd, offset, io_len, &retlen, kbuf);
 
 		/*
 		 * Return -ENOSPC only if no data could be written at all.
