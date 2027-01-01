@@ -38,14 +38,6 @@ static int upper_mtd_get_device(struct mtd_info *mtd)
 	return ret;
 }
 
-static int upper_erase(struct mtd_info *mtd, struct erase_info *instr)
-{
-	WARN_ON(mtd->priv == NULL);
-	struct ufedm_proxy_device *dev = mtd->priv;
-	struct upper_mtd *upper_mtd_dev = &dev->upper_mtd_dev;
-	return mtd_erase(upper_mtd_dev->backing, instr);
-}
-
 static int ensure_safe_environment(struct mtd_info *mtd,
     struct mtd_oob_ops *ops, struct ufedm_proxy_device **proxy_dev_ptr,
     struct upper_mtd **dev_ptr)
@@ -508,6 +500,61 @@ int upper_mtd_non_virtual_nand_dev_init(
 		       "with error %d (%pe)\n",
 		    ret, ERR_PTR(-ret));
 		return ret;
+	}
+
+	return 0;
+}
+
+static int upper_erase(struct mtd_info *mtd, struct erase_info *instr)
+{
+	int ret;
+	u64 end;
+	u64 cur;
+	u32 block;
+	u64 result;
+	struct erase_info cur_instr;
+	struct ufedm_proxy_device *dev = mtd->priv;
+	struct upper_mtd *upper_mtd_dev = &dev->upper_mtd_dev;
+
+	if (check_add_overflow(instr->addr, instr->len, &end))
+		return -EINVAL;
+
+	/* Reject an attempt to erase a non-aligned address or length */
+	if (mtd_mod_by_eb(instr->addr, mtd) || mtd_mod_by_eb(instr->len, mtd))
+		return -EINVAL;
+
+	cur_instr.len = mtd->erasesize;
+	cur_instr.fail_addr = MTD_FAIL_ADDR_UNKNOWN;
+
+	for (cur = instr->addr; cur < end; cur += mtd->erasesize) {
+		block = mtd_div_by_eb(instr->addr, mtd);
+		ret = proxy_ctl_aux_request(
+		    dev->id, PROXY_CTL_EVENT_TYPE_ERASE_BLOCK, block, &result);
+		if (ret < 0) {
+			instr->fail_addr = cur;
+			return ret;
+		}
+
+		if (result > 1) {
+			pr_warn_ratelimited(
+			    "ufedm: invalid result for a block erase "
+			    "request (%llu, should be 0 or 1)\n",
+			    result);
+			return -EINVAL;
+		}
+
+		/* 1 = failure/not approved, 0 = success/approved */
+		if (result != PROXY_CTL_BLOCK_ERASURE_RESULT_OK) {
+			instr->fail_addr = cur_instr.fail_addr;
+			return ret;
+		}
+
+		cur_instr.addr = cur;
+		ret = mtd_erase(upper_mtd_dev->backing, &cur_instr);
+		if (ret < 0) {
+			instr->fail_addr = cur_instr.fail_addr;
+			return ret;
+		}
 	}
 
 	return 0;
