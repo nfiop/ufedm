@@ -3,10 +3,11 @@
  * Copyright (c) 2026 Liav A
  */
 
-#include "proxy_device.h"
 #include <linux/cdev.h>
 #include <linux/fs.h>
+#include <linux/log2.h>
 #include <linux/mutex.h>
+#include <linux/sizes.h>
 #include <linux/slab.h>
 #include <linux/xarray.h>
 
@@ -14,6 +15,7 @@
 #include <linux/mtd/spinand.h>
 
 #include "proxy_chrdev.h"
+#include "proxy_device.h"
 #include "proxy_io.h"
 #include "proxy_shm.h"
 
@@ -324,18 +326,15 @@ static int verify_nand_memory_organization(
 	u32 total_page_size;
 	u32 erasesize;
 	u64 total_size;
-	/* I've never seen a page with data size not a of multiply of 512 */
-	if ((memorg->page_datasize % 512) != 0)
+
+	if (memorg->page_datasize < 512 || memorg->page_datasize > SZ_16K ||
+	    !is_power_of_2(memorg->page_datasize))
 		return -EINVAL;
 
-	/* I've never seen a page with data size which is not 512 and is not a
-	 * multiply of 2 - Notable examples are 2048 and 4096 bytes of data per
-	 * page.
-	 */
-	if (memorg->page_datasize != 512 &&
-	    (((memorg->page_datasize / 512) % 2) != 0)) {
+	/* The I/O path relies on having OOB bytes */
+	if (memorg->page_oobsize == 0 ||
+	    memorg->page_oobsize > memorg->page_datasize)
 		return -EINVAL;
-	}
 
 	if (check_add_overflow(
 		memorg->page_datasize, memorg->page_oobsize, &total_page_size))
