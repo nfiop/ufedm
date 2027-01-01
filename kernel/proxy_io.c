@@ -779,14 +779,14 @@ int proxy_device_erase_backing_mtd(
 	if (remainder != 0)
 		return -EINVAL;
 
-	erase->addr = req->offset;
-	erase->len = req->length;
-
 	erase = kvzalloc(sizeof(struct erase_info), GFP_KERNEL);
 	if (!erase) {
 		ret = -ENOMEM;
 		goto exit;
 	}
+
+	erase->addr = req->offset;
+	erase->len = req->length;
 
 	ret = mtd_erase(backing, erase);
 	kvfree(erase);
