@@ -153,10 +153,8 @@ static transform_answer_t hamming_write_process(const struct shm_slot_hdr *hdr,
 {
 	int ret;
 	size_t ecc_step_idx;
-	size_t oob_retlen = 2;
-	size_t _remainder = 0;
-	size_t oob_offset =
-	    state.mtd_info.flash_page_size - state.mtd_info.flash_oob_size;
+	size_t oob_size = state.mtd_info.flash_oob_size;
+	size_t oob_offset = state.mtd_info.flash_page_size - oob_size;
 
 	/* Unused */
 	(void)priv;
@@ -165,22 +163,31 @@ static transform_answer_t hamming_write_process(const struct shm_slot_hdr *hdr,
 	u8 *eccbuf = ((u8 *)raw_page_buf) + (oob_offset) + 2;
 	u8 *databuf = (u8 *)raw_page_buf;
 
-	if ((hdr->datalen % 256) != 0)
-		_remainder = 1;
-
-	if (!verify_has_enough_oob_storage_for_hamming_ecc(
-		hdr->datalen + (_remainder * 256),
-		state.mtd_info.flash_oob_size - 2)) {
+	/* We always answer with a whole page. If there's no data in the
+	 * request then the data buffer has leftovers of a previous request,
+	 * which we must not write to the flash.
+	 */
+	if (hdr->datalen == 0) {
+		context_res->positive_errno_rc = EOPNOTSUPP;
 		ANSWER_NACK_WITH_RC(-EOPNOTSUPP);
 	}
 
-	// Mark two bytes for bad block marker (0xFF)
+	if (!verify_has_enough_oob_storage_for_hamming_ecc(
+		oob_offset, oob_size - 2)) {
+		ANSWER_NACK_WITH_RC(-EOPNOTSUPP);
+	}
+
+	/* The OOB buffer might have leftovers as well, so clear all of it.
+	 * This also sets the bad block marker (first two bytes) to 0xFF.
+	 */
 	// FIXME: Do we actually want to mark it on **EVERY** page?
-	databuf[oob_offset] = 0xFF;
-	databuf[oob_offset + 1] = 0xFF;
+	memset(raw_page_buf + oob_offset, 0xFF, oob_size);
 
 	unsigned char ecccalc[3];
-	for (ecc_step_idx = 0; ecc_step_idx < (hdr->datalen / 256) + _remainder;
+	/* Cover the whole page, even if the request is shorter than that. The
+	 * kernel already filled the rest of the data buffer.
+	 */
+	for (ecc_step_idx = 0; ecc_step_idx < oob_offset / 256;
 	    ecc_step_idx++) {
 		ret = ecc_sw_hamming_calculate(databuf, 256, ecccalc, false);
 		if (ret < 0) {
@@ -194,13 +201,12 @@ static transform_answer_t hamming_write_process(const struct shm_slot_hdr *hdr,
 		VHEXDUMP(2, stderr, ecccalc, 3);
 		eccbuf += 3;
 		databuf += 256;
-		oob_retlen += 3;
 	}
 
-	VLOG(2, stderr, "%s: returned data length - %d, oob length - %zu\n",
-	    __func__, hdr->datalen, oob_retlen);
-	context_res->data_retlen = hdr->datalen;
-	context_res->oob_retlen = oob_retlen;
+	VLOG(2, stderr, "%s: returned data length - %zu, oob length - %zu\n",
+	    __func__, oob_offset, oob_size);
+	context_res->data_retlen = oob_offset;
+	context_res->oob_retlen = oob_size;
 	context_res->positive_errno_rc = 0;
 	return ANSWER_ACK;
 }
