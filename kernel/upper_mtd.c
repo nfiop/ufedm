@@ -552,7 +552,7 @@ static int upper_erase(struct mtd_info *mtd, struct erase_info *instr)
 		    dev->id, PROXY_CTL_EVENT_TYPE_ERASE_BLOCK, block, &result);
 		if (ret < 0) {
 			instr->fail_addr = cur;
-			return -EIO;
+			return ret;
 		}
 
 		if (result > 1) {
@@ -567,7 +567,7 @@ static int upper_erase(struct mtd_info *mtd, struct erase_info *instr)
 		/* 1 = failure/not approved, 0 = success/approved */
 		if (result != PROXY_CTL_BLOCK_ERASURE_RESULT_OK) {
 			instr->fail_addr = cur_instr.fail_addr;
-			return ret;
+			return -EIO;
 		}
 
 		if (!upper_mtd_dev->backing)
