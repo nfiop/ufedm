@@ -228,6 +228,7 @@ struct ufedm_proxy_device {
 	bool ready;
 };
 
+/* Takes over the caller's reference to the backing MTD, also on failure. */
 int proxy_device_add_new_non_virtaul_device(
     u32 *id, struct nand_device *backing);
 

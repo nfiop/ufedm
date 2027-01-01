@@ -229,6 +229,7 @@ int proxy_device_add_new_non_virtaul_device(
 
 	dev = kzalloc(sizeof(*dev), GFP_KERNEL);
 	if (!dev) {
+		put_mtd_device(backing_nand_mtd);
 		return -ENOMEM;
 	}
 
@@ -271,6 +272,7 @@ failed_proxy_device_create:
 	xa_erase(&devices, new_id);
 failed_xa_alloc:
 	mutex_unlock(&devices_lock);
+	put_mtd_device(backing_nand_mtd);
 	kfree(dev);
 	return ret;
 }
