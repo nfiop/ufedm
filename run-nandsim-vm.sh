@@ -224,5 +224,5 @@ exec qemu-system-x86_64 \
     -append "console=ttyS0 rdinit=/init nokaslr" \
     -virtfs local,path="$PWD/build",mount_tag=build,security_model=none,id=buildfs \
     -nographic \
-    -netdev user,id=net0,hostfwd=tcp::2222-:23 \
+    -netdev user,id=net0,hostfwd=tcp::2223-:23 \
     -device virtio-net-pci,netdev=net0
