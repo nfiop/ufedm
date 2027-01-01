@@ -158,7 +158,7 @@ static int upper_mtd_create_device(struct upper_mtd *dev,
 	mtd = nanddev_to_mtd(&dev->base);
 	dev->backing = backing_nand_mtd;
 
-	ret = upper_mtd_non_virtual_nand_dev_init(dev, backing);
+	ret = upper_mtd_non_virtual_nand_dev_init(dev, chip->master_nand);
 	if (ret != 0)
 		return ret;
 
