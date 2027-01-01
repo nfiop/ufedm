@@ -193,21 +193,24 @@ static int upper_mtd_create_device(struct upper_mtd *dev,
 }
 
 static void init_mtd_info(
-    struct ufedm_proxy_device *dev, struct nand_device *nanddev)
+    struct ufedm_proxy_device *dev, struct backing_chip *chip)
 {
-	struct mtd_info *backing = nanddev_to_mtd(nanddev);
+	struct mtd_info *master_backing = nanddev_to_mtd(chip->master_nand);
 
 	// FIXME: I don't really like the mix of nanddev_* API and
 	// MTD struct mtd_info fields here. We should use the nanddev API
 	// exclusively.
-	dev->mtd_info.backing_mtd_index = backing->index;
-	dev->mtd_info.flash_page_size = backing->writesize + backing->oobsize;
-	dev->mtd_info.flash_oob_size = nanddev_per_page_oobsize(nanddev);
+	dev->mtd_info.backing_mtd_index = chip->ref_mtd->index;
+	dev->mtd_info.flash_page_size =
+	    master_backing->writesize + master_backing->oobsize;
+	dev->mtd_info.flash_oob_size =
+	    nanddev_per_page_oobsize(chip->master_nand);
 	dev->mtd_info.flash_pages_per_sector_cnt =
-	    nanddev_pages_per_eraseblock(nanddev);
-	dev->mtd_info.flash_erase_sector_size = backing->erasesize;
-	dev->mtd_info.flash_size = backing->size;
-	dev->mtd_info.flash_sectors_cnt = nanddev_neraseblocks(nanddev);
+	    nanddev_pages_per_eraseblock(chip->master_nand);
+	dev->mtd_info.flash_erase_sector_size = master_backing->erasesize;
+	dev->mtd_info.flash_size = master_backing->size;
+	dev->mtd_info.flash_sectors_cnt =
+	    nanddev_neraseblocks(chip->master_nand);
 	memset(dev->mtd_info.reserved, 0, sizeof(__u32) * 3);
 }
 
@@ -302,7 +305,7 @@ int proxy_device_add_new_non_virtual_device(u32 *id, struct backing_chip *chip)
 	dev->page_data_size = nanddev_page_size(chip->master_nand);
 	dev->page_oob_size = nanddev_per_page_oobsize(chip->master_nand);
 
-	init_mtd_info(dev, chip->master_nand);
+	init_mtd_info(dev, chip);
 	ret = proxy_device_create_locked(dev);
 	if (ret != 0)
 		goto failed_proxy_device_create;
