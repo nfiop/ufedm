@@ -181,7 +181,7 @@ static int upper_mtd_create_device(struct upper_mtd *dev,
 	 */
 	mtd->oobavail = mtd->oobsize;
 
-	mtd->priv = dev;
+	mtd->priv = proxy_dev;
 
 	ret = mtd_device_register(mtd, NULL, 0);
 	if (ret != 0) {
@@ -223,7 +223,6 @@ int proxy_device_add_new_non_virtaul_device(
     u32 *id, struct nand_device *backing)
 {
 	int ret;
-	int major;
 	u32 new_id;
 	struct ufedm_proxy_device *dev;
 	struct mtd_info *backing_nand_mtd = nanddev_to_mtd(backing);
@@ -238,11 +237,11 @@ int proxy_device_add_new_non_virtaul_device(
 	ret =
 	    xa_alloc(&devices, &new_id, dev, XA_LIMIT(0, UINT_MAX), GFP_KERNEL);
 	if (ret != 0) {
-		goto failed_xa_alloc_or_proxy_device_create;
+		goto failed_xa_alloc;
 	}
 
 	dev->backing_dev = backing_nand_mtd;
-	dev->devno = MKDEV(major, new_id);
+	dev->devno = MKDEV(s_proxy_dev_class.devno, new_id);
 	dev->device_class = s_proxy_dev_class.device_class;
 
 	/* Data bytes per page, OOB size not included */
@@ -250,13 +249,17 @@ int proxy_device_add_new_non_virtaul_device(
 	dev->page_oob_size = nanddev_per_page_oobsize(backing);
 
 	init_mtd_info(dev, backing);
-	proxy_device_create_locked(dev);
+	ret = proxy_device_create_locked(dev);
 	if (ret != 0)
-		goto failed_xa_alloc_or_proxy_device_create;
+		goto failed_proxy_device_create;
 
 	ret = upper_mtd_create_device(&dev->upper_mtd_dev, backing, dev);
-	if (ret != 0)
-		goto failed_upper_mtd_creation;
+	if (ret != 0) {
+		proxy_device_destroy(dev);
+		remove_device_from_array(new_id);
+		mutex_unlock(&devices_lock);
+		return ret;
+	}
 
 	dev->id = new_id;
 	*id = new_id;
@@ -264,10 +267,9 @@ int proxy_device_add_new_non_virtaul_device(
 	mutex_unlock(&devices_lock);
 	return 0;
 
-failed_upper_mtd_creation:
-	proxy_device_destroy(dev);
-	remove_device_from_array(dev->id);
-failed_xa_alloc_or_proxy_device_create:
+failed_proxy_device_create:
+	xa_erase(&devices, new_id);
+failed_xa_alloc:
 	mutex_unlock(&devices_lock);
 	kfree(dev);
 	return ret;
@@ -336,13 +338,15 @@ struct ufedm_proxy_device *proxy_device_get(unsigned long minor)
 static void cleanup_devices(void)
 {
 	struct ufedm_proxy_device *dev;
+	struct upper_mtd *upper_mtd_dev;
 	unsigned long index;
 
 	xa_for_each(&devices, index, dev)
 	{
-		xa_erase(&devices, index);
-
+		upper_mtd_dev = &dev->upper_mtd_dev;
+		mtd_device_unregister(nanddev_to_mtd(&upper_mtd_dev->base));
 		proxy_device_destroy(dev);
+		remove_device_from_array(dev->id);
 	}
 
 	xa_destroy(&devices);

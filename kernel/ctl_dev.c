@@ -136,12 +136,6 @@ static int open_backing_mtd_device(struct nand_device **nandp, uint mtd_index)
 	return 0;
 }
 
-static void put_nand_device(struct nand_device *nanddev)
-{
-	struct mtd_info *mtd = nanddev_to_mtd(nanddev);
-	put_mtd_device(mtd);
-}
-
 static long proxy_ctl_chrdev_ioctl(
     struct file *filp, unsigned int cmd, unsigned long arg)
 {
@@ -165,7 +159,6 @@ static long proxy_ctl_chrdev_ioctl(
 		ret = proxy_device_add_new_non_virtaul_device(
 		    &tmp.new_proxy_dev_index, nanddev);
 		if (ret < 0) {
-			put_nand_device(nanddev);
 			goto exit;
 		}
 
@@ -241,7 +234,8 @@ int proxy_ctl_device_create(void)
 	cdev_init(&dev->ctl_cdev, &fops);
 	dev->ctl_cdev.owner = THIS_MODULE;
 
-	devno = MKDEV(MAJOR(dev_class->devno), MINOR(dev_class->devno));
+	dev_class->devno =
+	    MKDEV(MAJOR(dev_class->devno), MINOR(dev_class->devno));
 	ret = cdev_add(&dev->ctl_cdev, devno, 1);
 	if (ret != 0)
 		goto error_cdev_add;

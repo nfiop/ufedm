@@ -181,7 +181,7 @@ static int upper_read_oob(
 		memset(slot->shadow_data_and_oob_buf, 0xFF,
 		    proxy_dev->page_data_size + proxy_dev->page_oob_size);
 
-		if (!backing) {
+		if (backing) {
 			raw_ops.mode = MTD_OPS_RAW;
 			raw_ops.len = proxy_dev->page_data_size;
 			raw_ops.ooblen = proxy_dev->page_oob_size;
