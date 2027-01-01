@@ -507,6 +507,7 @@ int main(int argc, char **argv)
 		goto destroy_proxy_device_state;
 
 	initialized_queues_count = ret;
+	ret = 0;
 
 	/* We can still do page I/O without this, for example if another
 	 * program already uses the proxy ctl device.
