@@ -12,7 +12,7 @@
 
 #include "proxy_device.h"
 
-int proxy_chrdev_create(dev_t devno, struct ufedm_proxy_device *new_device);
+int proxy_chrdev_create(struct ufedm_proxy_device *new_device);
 void proxy_chrdev_destory(struct ufedm_proxy_device *dev);
 
 #endif

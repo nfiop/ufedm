@@ -52,6 +52,11 @@ static void proxy_device_set_total_shm_buf_size(
 	}
 }
 
+static void proxy_device_release(struct device *device)
+{
+	kfree(container_of(device, struct ufedm_proxy_device, device));
+}
+
 static int proxy_device_create_locked(struct ufedm_proxy_device *dev)
 {
 	int ret;
@@ -79,17 +84,10 @@ static int proxy_device_create_locked(struct ufedm_proxy_device *dev)
 	if (ret != 0)
 		goto delete_shared_memory;
 
-	ret = proxy_chrdev_create(dev->devno, dev);
-	if (ret != 0)
+	ret = proxy_chrdev_create(dev);
+	if (ret != 0) {
+		pr_err("ufedm: failed to add the proxy device node\n");
 		goto stop_io_threads;
-
-	dev->device = device_create(dev->device_class, NULL, dev->devno, NULL,
-	    "ufedm_proxy%d", MINOR(dev->devno));
-
-	if (IS_ERR(dev->device)) {
-		pr_err("ufedm: device_create failed\n");
-		ret = PTR_ERR(dev->device);
-		goto delete_chrdev;
 	}
 
 	// FIXME: Maybe consider to use refs == 0 as "not ready flag"
@@ -97,9 +95,6 @@ static int proxy_device_create_locked(struct ufedm_proxy_device *dev)
 	dev->ready = true;
 
 	return 0;
-
-delete_chrdev:
-	proxy_chrdev_destory(dev);
 
 stop_io_threads:
 	stop_io_watchdog_threads(dev);
@@ -120,7 +115,6 @@ static void proxy_device_destroy(struct ufedm_proxy_device *dev)
 	// MTD device here, we allow the module to do this later on during
 	// removal.
 
-	device_destroy(dev->device_class, dev->devno);
 	proxy_chrdev_destory(dev);
 	stop_io_watchdog_threads(dev);
 
@@ -216,7 +210,7 @@ static void remove_device_from_array(unsigned long id)
 	struct ufedm_proxy_device *dev;
 	dev = xa_erase(&devices, id);
 	if (dev)
-		kfree(dev);
+		put_device(&dev->device);
 }
 
 int proxy_device_add_new_non_virtaul_device(
@@ -233,6 +227,11 @@ int proxy_device_add_new_non_virtaul_device(
 		return -ENOMEM;
 	}
 
+	/* From now on, only put_device() may free this struct. */
+	device_initialize(&dev->device);
+	dev->device.class = s_proxy_dev_class.device_class;
+	dev->device.release = proxy_device_release;
+
 	mutex_lock(&devices_lock);
 
 	ret =
@@ -243,7 +242,10 @@ int proxy_device_add_new_non_virtaul_device(
 
 	dev->backing_dev = backing_nand_mtd;
 	dev->devno = MKDEV(MAJOR(s_proxy_dev_class.devno), new_id);
-	dev->device_class = s_proxy_dev_class.device_class;
+	dev->device.devt = dev->devno;
+	ret = dev_set_name(&dev->device, "ufedm_proxy%u", new_id);
+	if (ret != 0)
+		goto failed_proxy_device_create;
 
 	/* Data bytes per page, OOB size not included */
 	dev->page_data_size = nanddev_page_size(backing);
@@ -273,7 +275,7 @@ failed_proxy_device_create:
 failed_xa_alloc:
 	mutex_unlock(&devices_lock);
 	put_mtd_device(backing_nand_mtd);
-	kfree(dev);
+	put_device(&dev->device);
 	return ret;
 }
 

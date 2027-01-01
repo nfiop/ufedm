@@ -376,24 +376,18 @@ static const struct file_operations fops = {
     .unlocked_ioctl = proxy_chrdev_ioctl,
 };
 
-int proxy_chrdev_create(dev_t devno, struct ufedm_proxy_device *dev)
+int proxy_chrdev_create(struct ufedm_proxy_device *dev)
 {
-	int ret;
-
 	cdev_init(&dev->proxy_cdev, &fops);
 	dev->proxy_cdev.owner = THIS_MODULE;
 
-	ret = cdev_add(&dev->proxy_cdev, devno, 1);
-	if (ret != 0)
-		goto error_cdev_add;
-
-	return 0;
-
-error_cdev_add:
-	return ret;
+	/* This also makes the cdev hold a reference to the device, so it
+	 * can't be freed while the kernel still uses the cdev.
+	 */
+	return cdev_device_add(&dev->proxy_cdev, &dev->device);
 }
 
 void proxy_chrdev_destory(struct ufedm_proxy_device *dev)
 {
-	cdev_del(&dev->proxy_cdev);
+	cdev_device_del(&dev->proxy_cdev, &dev->device);
 }

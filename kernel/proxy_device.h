@@ -8,6 +8,7 @@
 
 #include <linux/atomic.h>
 #include <linux/cdev.h>
+#include <linux/device.h>
 #include <linux/file.h>
 #include <linux/list.h>
 #include <linux/mtd/mtd.h>
@@ -178,8 +179,12 @@ struct ufedm_shm_mapping {
 };
 
 struct ufedm_proxy_device {
-	struct device *device;
-	struct class *device_class;
+	/* This holds the reference count for the memory of this struct. The
+	 * cdev below keeps a reference to it, because the kernel still uses
+	 * the cdev after our open and release callbacks return.
+	 * Never kfree() this struct directly, use put_device() instead.
+	 */
+	struct device device;
 
 	struct cdev proxy_cdev;
 	dev_t devno;
