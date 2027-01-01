@@ -1,0 +1,46 @@
+name: Kernel tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ktests:
+    runs-on: ubuntu-latest
+    # The kernel of the runner itself isn't used. The module is built for the
+    # kernel of this Ubuntu version, which then runs in QEMU.
+    container: ubuntu:26.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install dependencies
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates cmake cpio git kmod \
+            linux-headers-generic qemu-system-x86 xz-utils zstd
+          release="$(ls -d /usr/src/linux-headers-*-generic | sort -V | tail -n 1)"
+          release="${release#/usr/src/linux-headers-}"
+          apt-get install -y --no-install-recommends "linux-image-$release"
+          echo "KERNEL_RELEASE=$release" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      # The checkout belongs to another user, and build.sh uses git
+      - run: git config --global --add safe.directory '*'
+
+      - name: Build
+        run: ./build.sh
+
+      - name: Test
+        run: ./run-ktests.sh

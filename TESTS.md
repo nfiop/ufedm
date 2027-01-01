@@ -1,5 +1,41 @@
 # Tests
 
+## Automatic tests
+
+`run-ktests.sh` tests the kernel module in a VM with `nandsim`, so a bug
+can't crash your machine. It doesn't need root permissions, and takes less than
+a minute:
+
+```sh
+./build.sh
+./run-ktests.sh            # All tests
+./run-ktests.sh partition  # Only tests with "partition" in their name
+```
+
+You need QEMU, `cpio`, and a kernel which has `nandsim` as a module. KVM is used
+if `/dev/kvm` is accessible, but it isn't required. For testing with another
+installed kernel, set `KERNEL_RELEASE` for both commands:
+
+```sh
+export KERNEL_RELEASE=7.0.0-48-generic
+```
+
+GitHub runs the same tests for each push and pull request, see
+`.github/workflows/ktests.yml`.
+
+The tests are in `user/ktests/tests.c`. To add one, write a function and add it
+to `g_tests` at the end of that file. Each test runs in its own process and
+starts with freshly loaded modules. A test fails if:
+
+- One of its `CHECK` macros fails, or it takes more than 60 seconds.
+- The kernel log has a warning or a crash.
+- `ufedm` or `nandsim` can't be unloaded afterwards, which usually means that a
+  reference was leaked.
+
+These tests don't cover real hardware, SPI NAND, or UBI.
+
+## Functional tests
+
 Besides `utests` tests' suite which help finding possible regressions,
 here's a table of functional tests to perform before we know this driver
 is actually "stable":
