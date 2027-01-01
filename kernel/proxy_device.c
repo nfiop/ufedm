@@ -355,10 +355,6 @@ static int verify_nand_memory_organization(
 		total_page_size, memorg->pages_per_eraseblock, &erasesize))
 		return -EINVAL;
 
-	if (check_mul_overflow(
-		(u64)erasesize, (u64)memorg->eraseblocks_cnt, &total_size))
-		return -EINVAL;
-
 	return 0;
 }
 
