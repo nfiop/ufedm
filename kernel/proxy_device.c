@@ -241,7 +241,7 @@ int proxy_device_add_new_non_virtaul_device(
 	}
 
 	dev->backing_dev = backing_nand_mtd;
-	dev->devno = MKDEV(s_proxy_dev_class.devno, new_id);
+	dev->devno = MKDEV(MAJOR(s_proxy_dev_class.devno), new_id);
 	dev->device_class = s_proxy_dev_class.device_class;
 
 	/* Data bytes per page, OOB size not included */

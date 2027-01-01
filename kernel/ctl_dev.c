@@ -29,7 +29,6 @@ struct ufedm_proxy_ctl_device {
 	struct device *device;
 
 	struct cdev ctl_cdev;
-	dev_t devno;
 
 	atomic_t already_open;
 };
@@ -216,7 +215,6 @@ static const struct file_operations fops = {
 int proxy_ctl_device_create(void)
 {
 	int ret;
-	dev_t devno;
 	struct ufedm_proxy_ctl_device *dev = &s_proxy_ctl_dev_class.dev;
 	struct proxy_ctl_dev_class *dev_class = &s_proxy_ctl_dev_class;
 
@@ -234,14 +232,12 @@ int proxy_ctl_device_create(void)
 	cdev_init(&dev->ctl_cdev, &fops);
 	dev->ctl_cdev.owner = THIS_MODULE;
 
-	dev_class->devno =
-	    MKDEV(MAJOR(dev_class->devno), MINOR(dev_class->devno));
-	ret = cdev_add(&dev->ctl_cdev, devno, 1);
+	ret = cdev_add(&dev->ctl_cdev, dev_class->devno, 1);
 	if (ret != 0)
 		goto error_cdev_add;
 
-	dev->device = device_create(
-	    dev_class->device_class, NULL, devno, NULL, "ufedm_proxyctl");
+	dev->device = device_create(dev_class->device_class, NULL,
+	    dev_class->devno, NULL, "ufedm_proxyctl");
 
 	if (IS_ERR(dev->device)) {
 		pr_err("ufedm: proxy_ctl_device_create failed\n");
@@ -265,8 +261,8 @@ exit:
 
 void proxy_ctl_device_create_destroy(void)
 {
-	device_destroy(s_proxy_ctl_dev_class.device_class,
-	    s_proxy_ctl_dev_class.dev.devno);
+	device_destroy(
+	    s_proxy_ctl_dev_class.device_class, s_proxy_ctl_dev_class.devno);
 	cdev_del(&s_proxy_ctl_dev_class.dev.ctl_cdev);
 	unregister_chrdev_region(s_proxy_ctl_dev_class.devno, 1);
 	class_destroy(s_proxy_ctl_dev_class.device_class);
