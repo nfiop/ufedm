@@ -5,6 +5,9 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 BUILDROOT_DIR="${BUILDROOT_DIR:-}"
 
+# Kernel version for a native build, for example 7.0.0-48-generic
+KERNEL_RELEASE="${KERNEL_RELEASE:-$(uname -r)}"
+
 clean() {
     rm -rf "$ROOT_DIR/build/"
  
@@ -17,6 +20,9 @@ Usage:
 
   Native build (host kernel + host compiler):
     ./build.sh
+
+  Native build for another installed kernel:
+    KERNEL_RELEASE=7.0.0-48-generic ./build.sh
 
   Buildroot build (cross-compile with buildroot environment):
     ./build.sh --buildroot /path/to/buildroot
@@ -86,7 +92,7 @@ fi
 
 if [[ -z "$BUILDROOT_DIR" ]]; then
     NATIVE_MODE=true
-    BUILD_DIR="$ROOT_DIR/build/$(uname -m)-linux-$(uname -r)"
+    BUILD_DIR="$ROOT_DIR/build/$(uname -m)-linux-$KERNEL_RELEASE"
 else
     NATIVE_MODE=false
     LINUX_VER=$(ls "$BUILDROOT_DIR/output/build/" | grep '^linux')
@@ -169,6 +175,7 @@ if $NATIVE_MODE; then
     CMAKE_ARGS+=(
         "-DCMAKE_C_COMPILER=${CC}"
         "-DCMAKE_CXX_COMPILER=${CXX}"
+        "-DKERNEL_RELEASE=${KERNEL_RELEASE}"
     )
 else
     CMAKE_ARGS+=(

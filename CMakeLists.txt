@@ -10,6 +10,8 @@ set(MIN_KERNEL_VERSION "6.13")
 # --------------------------------------------------
 set(BUILDROOT_DIR "" CACHE PATH "Buildroot root directory")
 set(TOOLCHAIN_PREFIX "" CACHE STRING "Toolchain architecture prefix")
+set(KERNEL_RELEASE "" CACHE STRING
+    "Kernel version for a native build, empty for the running kernel")
 
 set(KERNEL_MODULE_SRC ${CMAKE_CURRENT_SOURCE_DIR}/kernel)
 set(KMOD_STAGE ${CMAKE_BINARY_DIR}/kmod)
@@ -54,11 +56,13 @@ if(NATIVE_MODE)
 
     message(STATUS "Building against native host kernel")
 
-    execute_process(
-        COMMAND uname -r
-        OUTPUT_VARIABLE KERNEL_RELEASE
-        OUTPUT_STRIP_TRAILING_WHITESPACE
-    )
+    if(KERNEL_RELEASE STREQUAL "")
+        execute_process(
+            COMMAND uname -r
+            OUTPUT_VARIABLE KERNEL_RELEASE
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+        )
+    endif()
 
     set(LINUX_TREE "/lib/modules/${KERNEL_RELEASE}/build")
 
@@ -66,7 +70,7 @@ if(NATIVE_MODE)
         message(FATAL_ERROR
             "Kernel build directory not found:\n"
             "  ${LINUX_TREE}\n"
-            "Install the headers for your running kernel.")
+            "Install the headers for this kernel.")
     endif()
 
     message(STATUS "Native compile: ${KERNEL_ARCH}")
