@@ -132,11 +132,11 @@ static void proxy_device_destroy(struct ufedm_proxy_device *dev)
 }
 
 static int upper_mtd_create_device(struct upper_mtd *dev,
-    struct nand_device *backing, struct ufedm_proxy_device *proxy_dev)
+    struct backing_chip *chip, struct ufedm_proxy_device *proxy_dev)
 {
 	int ret;
 	struct mtd_info *mtd;
-	struct mtd_info *backing_nand_mtd = nanddev_to_mtd(backing);
+	struct mtd_info *backing_nand_mtd = nanddev_to_mtd(chip->master_nand);
 	mutex_init(&dev->lock);
 
 	if (backing_nand_mtd->numeraseregions != 0) {
@@ -164,7 +164,8 @@ static int upper_mtd_create_device(struct upper_mtd *dev,
 
 	/* Basic identity */
 	mtd->name = "upper-mtd";
-	mtd->flags = backing_nand_mtd->flags;
+	mtd->flags =
+	    chip->ref_mtd->flags; // Only inherit flags of referenced MTD
 	mtd->size = backing_nand_mtd->size;
 	mtd->erasesize = backing_nand_mtd->erasesize;
 	mtd->writesize = backing_nand_mtd->writesize;
@@ -310,8 +311,7 @@ int proxy_device_add_new_non_virtual_device(u32 *id, struct backing_chip *chip)
 	if (ret != 0)
 		goto failed_proxy_device_create;
 
-	ret = upper_mtd_create_device(
-	    &dev->upper_mtd_dev, chip->master_nand, dev);
+	ret = upper_mtd_create_device(&dev->upper_mtd_dev, chip, dev);
 	if (ret != 0) {
 		proxy_device_destroy(dev);
 		remove_device_from_array(new_id);

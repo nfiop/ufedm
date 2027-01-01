@@ -777,7 +777,7 @@ int proxy_device_erase_backing_mtd(
 	 * controlled by userspace anyway, so let's not pretend that we need
 	 * this kind of ioctl in such configuration anyway.
 	 */
-	backing = nanddev_to_mtd(dev->backing_dev.master_nand);
+	backing = nanddev_to_mtd(dev->backing_dev.ref_mtd);
 	if (!backing)
 		return -EINVAL;
 
