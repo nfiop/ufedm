@@ -431,46 +431,22 @@ exit:
 static int upper_nand_erase(
     struct nand_device *nand, const struct nand_pos *pos)
 {
-	struct upper_mtd *upper_dev =
-	    container_of(nand, struct upper_mtd, base);
-	struct nand_device *backing_nand = mtd_to_nanddev(upper_dev->backing);
-	BUG_ON(backing_nand == NULL);
-
-	WARN_ON_ONCE(backing_nand->ops->erase == NULL);
-	if (!backing_nand->ops->erase)
-		return -EOPNOTSUPP;
-
-	return backing_nand->ops->erase(backing_nand, pos);
+	WARN_ON_ONCE(1);
+	return -EOPNOTSUPP;
 }
 
 static int upper_nand_markbad(
     struct nand_device *nand, const struct nand_pos *pos)
 {
-	struct upper_mtd *upper_dev =
-	    container_of(nand, struct upper_mtd, base);
-	struct nand_device *backing_nand = mtd_to_nanddev(upper_dev->backing);
-	BUG_ON(backing_nand == NULL);
-
-	WARN_ON_ONCE(backing_nand->ops->markbad == NULL);
-	if (!backing_nand->ops->markbad)
-		return -EOPNOTSUPP;
-
-	return backing_nand->ops->markbad(backing_nand, pos);
+	WARN_ON_ONCE(1);
+	return -EOPNOTSUPP;
 }
 
 static bool upper_nand_isbad(
     struct nand_device *nand, const struct nand_pos *pos)
 {
-	struct upper_mtd *upper_dev =
-	    container_of(nand, struct upper_mtd, base);
-	struct nand_device *backing_nand = mtd_to_nanddev(upper_dev->backing);
-	BUG_ON(backing_nand == NULL);
-
-	WARN_ON_ONCE(backing_nand->ops->isbad == NULL);
-	if (!backing_nand->ops->isbad)
-		return false;
-
-	return backing_nand->ops->isbad(backing_nand, pos);
+	WARN_ON_ONCE(1);
+	return true;
 }
 
 static const struct nand_ops upper_nand_ops = {
