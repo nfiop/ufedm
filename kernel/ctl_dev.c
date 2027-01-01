@@ -194,7 +194,13 @@ static int open_backing_mtd_device(struct backing_chip *chip, uint mtd_index)
 
 	chip->master_nand = nanddev;
 
-	pr_info("ufedm: opened NAND mtd%d (%s)\n", mtd->index, mtd->name);
+	if (chip->ref_mtd != nanddev_to_mtd(chip->master_nand)) {
+		pr_info("ufedm: opened NAND partition, mtd%d (%s)\n",
+		    chip->ref_mtd->index, mtd->name);
+	} else {
+		pr_info("ufedm: opened NAND device, mtd%d (%s)\n",
+		    chip->ref_mtd->index, mtd->name);
+	}
 	return 0;
 }
 
