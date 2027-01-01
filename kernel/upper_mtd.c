@@ -547,12 +547,12 @@ static int upper_erase(struct mtd_info *mtd, struct erase_info *instr)
 	cur_instr.fail_addr = MTD_FAIL_ADDR_UNKNOWN;
 
 	for (cur = instr->addr; cur < end; cur += mtd->erasesize) {
-		block = mtd_div_by_eb(instr->addr, mtd);
+		block = mtd_div_by_eb(cur, mtd);
 		ret = proxy_ctl_aux_request(
 		    dev->id, PROXY_CTL_EVENT_TYPE_ERASE_BLOCK, block, &result);
 		if (ret < 0) {
 			instr->fail_addr = cur;
-			return ret;
+			return -EIO;
 		}
 
 		if (result > 1) {
@@ -560,6 +560,7 @@ static int upper_erase(struct mtd_info *mtd, struct erase_info *instr)
 			    "ufedm: invalid result for a block erase "
 			    "request (%llu, should be 0 or 1)\n",
 			    result);
+			instr->fail_addr = cur;
 			return -EINVAL;
 		}
 
