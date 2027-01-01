@@ -566,7 +566,7 @@ static int upper_erase(struct mtd_info *mtd, struct erase_info *instr)
 
 		/* 1 = failure/not approved, 0 = success/approved */
 		if (result != PROXY_CTL_BLOCK_ERASURE_RESULT_OK) {
-			instr->fail_addr = cur_instr.fail_addr;
+			instr->fail_addr = cur;
 			return -EIO;
 		}
 
