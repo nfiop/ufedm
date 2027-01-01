@@ -56,7 +56,12 @@ static void proxy_device_set_total_shm_buf_size(
 
 static void proxy_device_release(struct device *device)
 {
-	kfree(container_of(device, struct ufedm_proxy_device, device));
+	struct ufedm_proxy_device *dev =
+	    container_of(device, struct ufedm_proxy_device, device);
+
+	/* Frees the table that nanddev_init() allocated, if there is one */
+	nanddev_cleanup(&dev->upper_mtd_dev.base);
+	kfree(dev);
 }
 
 static int proxy_device_create_locked(struct ufedm_proxy_device *dev)
