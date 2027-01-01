@@ -81,6 +81,23 @@ static int open_backing_mtd_device(struct nand_device **nandp, uint mtd_index)
 		return PTR_ERR(mtd);
 	}
 
+	/* The runtime check only works while ufedm is a loadable module.
+	 * If it were ever built into the kernel, THIS_MODULE would be NULL.
+	 * Every built-in NAND driver has a NULL owner too, so the check would
+	 * reject real chips.
+	 * That isn't a problem for an out-of-tree module like ours though.
+	 */
+#ifndef MODULE
+#error "ufedm can only be built as a loadable module right now"
+#endif
+	if (mtd->owner == THIS_MODULE) {
+		pr_err("ufedm: failed to open mtd%d - rejecting opening proxy "
+		       "MTDs as a backing\n",
+		    mtd_index);
+		put_mtd_device(mtd);
+		return -EINVAL;
+	}
+
 	/* This should not increment the refcount on the master, in case
 	 * we don't hold it already!
 	 */
