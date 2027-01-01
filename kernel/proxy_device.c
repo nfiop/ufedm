@@ -213,6 +213,26 @@ static void remove_device_from_array(unsigned long id)
 		put_device(&dev->device);
 }
 
+/* Attaching is rare and there can't be more proxies than MTDs, so a plain
+ * iteration is enough. Each proxy holds a reference to its backing MTD, so
+ * comparing pointers is safe.
+ */
+static bool backing_mtd_in_use_locked(const struct mtd_info *backing)
+{
+	struct ufedm_proxy_device *dev;
+	unsigned long index;
+
+	lockdep_assert_held(&devices_lock);
+
+	xa_for_each(&devices, index, dev)
+	{
+		if (dev->backing_dev == backing)
+			return true;
+	}
+
+	return false;
+}
+
 int proxy_device_add_new_non_virtaul_device(
     u32 *id, struct nand_device *backing)
 {
@@ -234,10 +254,20 @@ int proxy_device_add_new_non_virtaul_device(
 
 	mutex_lock(&devices_lock);
 
+	/* Keep this in the same locked section as xa_alloc, otherwise two
+	 * concurrent attaches could both pass the check.
+	 */
+	if (backing_mtd_in_use_locked(backing_nand_mtd)) {
+		pr_err("ufedm: mtd%d already has a proxy device\n",
+		    backing_nand_mtd->index);
+		ret = -EEXIST;
+		goto failed_unlock;
+	}
+
 	ret =
 	    xa_alloc(&devices, &new_id, dev, XA_LIMIT(0, UINT_MAX), GFP_KERNEL);
 	if (ret != 0) {
-		goto failed_xa_alloc;
+		goto failed_unlock;
 	}
 
 	dev->backing_dev = backing_nand_mtd;
@@ -272,7 +302,7 @@ int proxy_device_add_new_non_virtaul_device(
 
 failed_proxy_device_create:
 	xa_erase(&devices, new_id);
-failed_xa_alloc:
+failed_unlock:
 	mutex_unlock(&devices_lock);
 	put_mtd_device(backing_nand_mtd);
 	put_device(&dev->device);
