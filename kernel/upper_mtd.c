@@ -519,11 +519,16 @@ int upper_mtd_non_virtual_nand_dev_init(
 static int upper_block_isbad(struct mtd_info *mtd, loff_t offs)
 {
 	int ret;
+	u32 block;
 	u64 result;
 	struct ufedm_proxy_device *dev = mtd->priv;
 
-	ret = proxy_ctl_aux_request(dev->id, PROXY_CTL_EVENT_TYPE_IS_BLOCK_BAD,
-	    offs - mtd_mod_by_eb(offs, mtd), &result);
+	if (mtd_mod_by_eb(offs, mtd))
+		return -EINVAL;
+
+	block = mtd_div_by_eb(offs, mtd);
+	ret = proxy_ctl_aux_request(
+	    dev->id, PROXY_CTL_EVENT_TYPE_IS_BLOCK_BAD, block, &result);
 	if (ret < 0)
 		return ret;
 
@@ -539,12 +544,16 @@ static int upper_block_isbad(struct mtd_info *mtd, loff_t offs)
 
 static int upper_block_markbad(struct mtd_info *mtd, loff_t offs)
 {
+	u32 block;
 	u64 result;
 	struct ufedm_proxy_device *dev = mtd->priv;
 
-	return proxy_ctl_aux_request(dev->id,
-	    PROXY_CTL_EVENT_TYPE_MARK_BLOCK_BAD,
-	    offs - mtd_mod_by_eb(offs, mtd), &result);
+	if (mtd_mod_by_eb(offs, mtd))
+		return -EINVAL;
+
+	block = mtd_div_by_eb(offs, mtd);
+	return proxy_ctl_aux_request(
+	    dev->id, PROXY_CTL_EVENT_TYPE_MARK_BLOCK_BAD, block, &result);
 }
 
 void upper_mtd_set_callbacks(struct upper_mtd *dev)
