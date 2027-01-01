@@ -250,7 +250,7 @@ static int proxy_device_initialize_internals(struct ufedm_proxy_device *dev,
 	return dev_set_name(&dev->device, "ufedm_proxy%u", new_id);
 }
 
-int proxy_device_add_new_non_virtaul_device(
+int proxy_device_add_new_non_virtual_device(
     u32 *id, struct nand_device *backing)
 {
 	int ret;
@@ -429,7 +429,7 @@ static void init_mtd_info_with_uapi_src(struct ufedm_proxy_device *dev,
 	memset(dev->mtd_info.reserved, 0, sizeof(__u32) * 3);
 }
 
-int proxy_device_add_new_virtaul_device(
+int proxy_device_add_new_virtual_device(
     u32 *id, const struct uapi_nand_memory_organization *src_memorg)
 {
 	int ret;

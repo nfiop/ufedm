@@ -161,7 +161,7 @@ static long proxy_ctl_chrdev_ioctl(
 		/* We actually donate a ref to the backing MTD, so it's
 		 * responsible for dropping that ref if it failed.
 		 */
-		ret = proxy_device_add_new_non_virtaul_device(
+		ret = proxy_device_add_new_non_virtual_device(
 		    &tmp.new_proxy_dev_index, nanddev);
 		if (ret < 0) {
 			goto exit;
@@ -189,7 +189,7 @@ static long proxy_ctl_chrdev_ioctl(
 		if (copy_from_user(&tmp, (int __user *)arg, sizeof(tmp)))
 			return -EFAULT;
 
-		ret = proxy_device_add_new_virtaul_device(
+		ret = proxy_device_add_new_virtual_device(
 		    &tmp.new_index.proxy_dev_index, &tmp.memorg);
 		if (ret < 0) {
 			goto exit;
