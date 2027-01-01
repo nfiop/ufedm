@@ -10,7 +10,7 @@
 #include <linux/cdev.h>
 #include <linux/types.h>
 
-#include "proxy_device/device.h"
+#include "proxy_device.h"
 
 int proxy_chrdev_create(dev_t devno, struct ufedm_proxy_device *new_device);
 void proxy_chrdev_destory(struct ufedm_proxy_device *dev);

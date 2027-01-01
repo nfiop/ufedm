@@ -12,8 +12,7 @@
 #include <linux/spinlock.h>
 #include <linux/types.h>
 
-#include "device.h"
-#include "proxy_device/device.h"
+#include "proxy_device.h"
 
 /* Imported from libufedm-dev */
 #include "linux-proxy-mtd/proxy_ioctl.h"

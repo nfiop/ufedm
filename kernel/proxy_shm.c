@@ -13,7 +13,7 @@
 #include <linux/version.h>
 #include <linux/vmalloc.h>
 
-#include "proxy_device/shm.h"
+#include "proxy_shm.h"
 
 static int shm_map_kernel(struct ufedm_proxy_device *dev)
 {

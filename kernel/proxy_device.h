@@ -19,7 +19,10 @@
 #include "linux-proxy-mtd/shared_mem.h"
 #include "linux-proxy-mtd/shm_slot.h"
 
+#include "upper_mtd.h"
+
 #define PROXY_DEVICE_NAME "ufedm_proxy"
+#define MAX_PROXY_DEVICE_MINORS (1U << MINORBITS)
 
 /* When initializing the struct, we don't have any eventfd
  * pointer being registered at all. Each pointer is protected
@@ -180,6 +183,7 @@ struct ufedm_proxy_device {
 
 	struct cdev proxy_cdev;
 	dev_t devno;
+	unsigned long id;
 
 	atomic_t already_open;
 
@@ -187,8 +191,11 @@ struct ufedm_proxy_device {
 	 * and not our own made-up device. This was protected by a mutex
 	 * but after some architectural changes, we ensure we have a valid
 	 * pointer upon creation of this device so we don't need it anymore.
+	 *
+	 * A virtual proxy MTD doesn't have a backing, and instead it just
+	 * forwards requests to userspace.
 	 */
-	struct mtd_info *backend_dev;
+	struct mtd_info *backing_dev;
 	/* We cache the sizes for I/O operations. This is a small optimization
 	 * that might not be necessary.
 	 * We also assume no hotplug capabilities whatsoever.
@@ -217,15 +224,23 @@ struct ufedm_proxy_device {
 	struct proxy_requests_queue *readq;
 	struct proxy_requests_queue *writeq;
 
-	/* The upper MTD **SHOULD** be spawned after this device node is valid,
-	 * so any pending user might need to wait until this pointer is
-	 * set.
-	 */
-	struct mtd_info *upper_mtd;
-	struct mutex upper_mtd_spawn_lock;
+	struct upper_mtd upper_mtd_dev;
+	bool ready;
 };
 
-int proxy_device_create(struct ufedm_proxy_device *dev);
-void proxy_device_destroy(struct ufedm_proxy_device *dev);
+int proxy_device_add_new_non_virtaul_device(
+    u32 *id, struct nand_device *backing);
+
+int proxy_device_class_init(void);
+void proxy_device_class_exit(void);
+
+/* This function tries to find a ufedm_proxy_device and donate
+ * a ref if found.
+ */
+struct ufedm_proxy_device *proxy_device_get(unsigned long minor);
+void proxy_device_put(struct ufedm_proxy_device *);
+
+/* To be called from the proxy ctl device */
+int proxy_device_try_put_last(unsigned long minor);
 
 #endif

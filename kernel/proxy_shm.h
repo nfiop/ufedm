@@ -8,7 +8,7 @@
 
 #include <linux/types.h>
 
-#include "proxy_device/device.h"
+#include "proxy_device.h"
 
 /**
  * @brief Create a shared memory mapping of a ufedm proxy device

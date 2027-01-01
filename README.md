@@ -1,4 +1,4 @@
-# ufedm - Userspace flash ECC & data management
+# ufedm - Userspace flash ECC & data management v2
 
 `ufedm` is a kernel module which registers new `mtd` devices on top of 
 "raw" mtd devices, so these devices act as a proxy for I/O requests.
@@ -6,6 +6,14 @@
 It also registers a new character device which userspace should open
 for handling of I/O requests - especially for managmenent of error-correction
 and things alike.
+
+In version 2, we no longer spawn any proxy MTDs or proxy device nodes
+automatically - instead, the user asks the kernel module to attach to
+backing MTDs.
+
+Also, in version 2, we support virtual proxy MTDs, which are merely a
+type of proxy MTD that doesn't rely on a backing MTD to function, so it
+can use a userspace backing storage instead.
 
 ## Prepare for compiling
 
@@ -54,55 +62,3 @@ the 5.x and even the 4.x series, I'm not very interested in supporting such
 setups, so unless there's an obvious reason to add support, I rather keep
 the code simpler (less `#ifdef`s for selecting code paths for specific
 kernel versions).
-
-## Limitations
-
-There are several limitations in the design, some are easily solvable and
-some not without putting some effort on your side:
-
-- Raw access on some SPI NAND flash chips are disallowed. This is probably
-  due to a constraint on the hardware side. 
-  
-  See `drivers/mtd/nand/spi/skyhigh.c` for more details.
-
-  For these chips, we probably can't do much anyway without writing with
-  ECC & data layout in the way they **want** anyway.
-
-- We rely on a raw NAND flash controller. As ChatGPT said - 
-
-  "The driver will attempt to minimize transformation of data/OOB as 
-  much as it supports"
-  If you use a NAND flash controller that does ECC in its die or transform
-  the input before sending it to the NAND flash chip, this driver will
-  fail to work.
-
-  I asked ChatGPT -
-  "if my NAND controller doesn't transform data bytes or change their
-  location and allow bypassing ECC, am I good then?"
-
-  And the answer was - 
-  "Yes — if (and only if) your NAND controller truly behaves that way,
-  then your design is internally consistent."
-  For a NAND flash controller like the one on the Olimex A20 board,
-  we're probably fine.
-
-- Some NAND flash chips have a flag of scrambling, due to high possibility
-  of data corruption if data is not "randomized" upon write.
-
-  We don't handle those chips - see `src/upper_mtd/backend.c` for more
-  details on how to fix this on your setup.
-
-- Although we solve this by hacking a check of a SPI NAND flash chip
-  vs raw flash chips, there's no official check for the actual type,
-  so we are "fine" for version 6.16.8 of the Linux kernel.
-
-  See `src/upper_mtd/backend.c` for more details on the check we do.
-
-- After a write to a page, new data must written after an eraseblock
-  erasure. We cannot allow skipping this, and when I tested on a `nandsim`
-  simulation in the QEMU VM, it still required me to run `flash_eraseall`
-  on the backing MTD device.
-
-  IMPORTANT: Please take a note of the bad block markers in devices,
-  because many vendors mark them as the chip is manufactured, so the
-  bad block marks can be gone if not erasing carefully.

@@ -12,10 +12,9 @@
 #include <linux/version.h>
 #include <linux/vmalloc.h>
 
-#include "proxy_device/chrdev.h"
-#include "proxy_device/class.h"
-#include "proxy_device/eventfd.h"
-#include "proxy_device/io.h"
+#include "eventfd.h"
+#include "proxy_chrdev.h"
+#include "proxy_io.h"
 
 /* Imported from libufedm-dev */
 #include "linux-proxy-mtd/proxy_ioctl.h"
@@ -26,9 +25,9 @@ static int proxy_chrdev_open(struct inode *inode, struct file *filp)
 {
 	dev_t dev = inode->i_rdev;
 	int minor = MINOR(dev);
+	struct ufedm_proxy_device *proxy_dev;
 
-	struct ufedm_proxy_device *proxy_dev =
-	    proxy_device_resolve_by_minor(minor);
+	proxy_dev = proxy_device_get(minor);
 	if (!proxy_dev)
 		return -ENODEV;
 
@@ -36,6 +35,7 @@ static int proxy_chrdev_open(struct inode *inode, struct file *filp)
 
 	if (proxy_dev->shm_mapping.revoked) {
 		mutex_unlock(&proxy_dev->shm_mapping.lock);
+		proxy_device_put(proxy_dev);
 		return -EIO;
 	}
 
@@ -44,6 +44,7 @@ static int proxy_chrdev_open(struct inode *inode, struct file *filp)
 	// Don't allow opening more than once, as we can't really
 	// handle multiple clients anyway.
 	if (atomic_cmpxchg(&proxy_dev->already_open, 0, 1)) {
+		proxy_device_put(proxy_dev);
 		return -EBUSY;
 	}
 
@@ -55,6 +56,7 @@ static int proxy_chrdev_release(struct inode *inode, struct file *filp)
 {
 	struct ufedm_proxy_device *proxy_dev = filp->private_data;
 	atomic_set(&proxy_dev->already_open, 0);
+	proxy_device_put(proxy_dev);
 	return 0;
 }
 
@@ -170,13 +172,13 @@ static long proxy_chrdev_ioctl(
 {
 	int ret;
 	struct ufedm_proxy_device *proxy_dev = filp->private_data;
-	struct mtd_info *backend;
+	struct mtd_info *backing;
 
 	WARN_ON(proxy_dev == NULL);
 	if (proxy_dev == NULL)
 		return -EIO;
 
-	backend = proxy_dev->backend_dev;
+	backing = proxy_dev->backing_dev;
 
 	switch (cmd) {
 	case PROXY_IOC_GET_STATS: {

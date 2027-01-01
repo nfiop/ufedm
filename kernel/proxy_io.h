@@ -11,8 +11,7 @@
 #include <linux/mtd/nand.h>
 #include <linux/types.h>
 
-#include "device.h"
-#include "proxy_device/device.h"
+#include "proxy_device.h"
 
 /* This is a simplified version of the nand_page_io_req
  * struct. databuf and oobbuf can be NULL, in which such case

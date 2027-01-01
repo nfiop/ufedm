@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Liav A
  */
 
-#include "proxy_device/eventfd.h"
+#include "eventfd.h"
 
 /* Imported from libufedm-dev */
 #include "linux-proxy-mtd/proxy_queue.h"

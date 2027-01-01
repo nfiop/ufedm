@@ -10,12 +10,10 @@
 #include <linux/mm.h>
 #include <linux/vmalloc.h>
 
-#include "device.h"
-#include "io.h"
-#include "proxy_device/device.h"
-#include "proxy_device/eventfd.h"
-#include "proxy_device/io.h"
-#include "proxy_device/shm.h"
+#include "eventfd.h"
+#include "proxy_device.h"
+#include "proxy_io.h"
+#include "proxy_shm.h"
 
 static const char *shm_queue_type_to_queue_name(enum proxy_queue_type type)
 {
@@ -274,8 +272,8 @@ static int watchdog_thread(void *arg)
 				continue;
 
 			if (ktime_compare(ktime_sub(now, slot->started_time),
-                  ms_to_ktime(q->slot_timeout_ms)) < 0)
-				  continue;
+				ms_to_ktime(q->slot_timeout_ms)) < 0)
+				continue;
 
 			pr_info(
 			    "ufedm: request %llu (%s, slot %zu) timed out\n",
@@ -511,8 +509,8 @@ int proxy_device_get_slot(struct ufedm_proxy_device *dev,
 	}
 
 	q->req_pkt_slots[slot_num].state = PROXY_IO_SLOT_STATE_ALLOCATED;
-	list_add(&q->req_pkt_slots[slot_num].allocated_node,
-		&q->allocated_requests);
+	list_add(
+	    &q->req_pkt_slots[slot_num].allocated_node, &q->allocated_requests);
 
 	mutex_unlock(&q->lock);
 
@@ -615,12 +613,12 @@ int proxy_device_upper_write(
 	size_t size = length;
 	const char __user *buf;
 
-	mutex_lock(&dev->upper_mtd_spawn_lock);
-	upper_mtd = dev->upper_mtd;
-	if (!upper_mtd) {
+	if (!dev->ready) {
 		ret = -EAGAIN;
-		goto exit_only_unlock;
+		goto exit;
 	}
+
+	upper_mtd = nanddev_to_mtd(&dev->upper_mtd_dev.base);
 
 	if (offset >= upper_mtd->size)
 		return -ENOSPC;
@@ -630,13 +628,13 @@ int proxy_device_upper_write(
 
 	if (!length) {
 		ret = 0;
-		goto exit_only_unlock;
+		goto exit;
 	}
 
 	kbuf = mtd_kmalloc_up_to(upper_mtd, &size);
 	if (!kbuf) {
 		ret = -ENOMEM;
-		goto exit_only_unlock;
+		goto exit;
 	}
 
 	buf = u64_to_user_ptr(req->buffer);
@@ -672,8 +670,7 @@ int proxy_device_upper_write(
 	ret = total_retlen;
 exit_free_buffer:
 	kfree(kbuf);
-exit_only_unlock:
-	mutex_unlock(&dev->upper_mtd_spawn_lock);
+exit:
 	return ret;
 }
 
@@ -691,12 +688,12 @@ int proxy_device_upper_read(
 	size_t size = length;
 	char __user *buf;
 
-	mutex_lock(&dev->upper_mtd_spawn_lock);
-	upper_mtd = dev->upper_mtd;
-	if (!upper_mtd) {
+	if (!dev->ready) {
 		ret = -EAGAIN;
-		goto exit_only_unlock;
+		goto exit;
 	}
+
+	upper_mtd = nanddev_to_mtd(&dev->upper_mtd_dev.base);
 
 	if (offset + length > upper_mtd->size) {
 		if (offset < upper_mtd->size)
@@ -707,13 +704,13 @@ int proxy_device_upper_read(
 
 	if (!length) {
 		ret = 0;
-		goto exit_only_unlock;
+		goto exit;
 	}
 
 	kbuf = mtd_kmalloc_up_to(upper_mtd, &size);
 	if (!kbuf) {
 		ret = -ENOMEM;
-		goto exit_only_unlock;
+		goto exit;
 	}
 
 	buf = u64_to_user_ptr(req->buffer);
@@ -752,8 +749,7 @@ int proxy_device_upper_read(
 	ret = total_retlen;
 exit_free_buffer:
 	kfree(kbuf);
-exit_only_unlock:
-	mutex_unlock(&dev->upper_mtd_spawn_lock);
+exit:
 	return ret;
 }
 
@@ -764,16 +760,16 @@ int proxy_device_erase_backing_mtd(
 	u32 remainder;
 	u64 quotient;
 	struct erase_info *erase;
-	struct mtd_info *backend;
+	struct mtd_info *backing;
 
-	backend = dev->backend_dev;
-	BUG_ON(backend == NULL);
+	backing = dev->backing_dev;
+	BUG_ON(backing == NULL);
 
-	quotient = div_u64_rem(req->offset, backend->erasesize, &remainder);
+	quotient = div_u64_rem(req->offset, backing->erasesize, &remainder);
 	if (remainder != 0)
 		return -EINVAL;
 
-	quotient = div_u64_rem(req->length, backend->erasesize, &remainder);
+	quotient = div_u64_rem(req->length, backing->erasesize, &remainder);
 	if (remainder != 0)
 		return -EINVAL;
 
@@ -786,7 +782,7 @@ int proxy_device_erase_backing_mtd(
 		goto exit;
 	}
 
-	ret = mtd_erase(backend, erase);
+	ret = mtd_erase(backing, erase);
 	kvfree(erase);
 exit:
 	return ret;

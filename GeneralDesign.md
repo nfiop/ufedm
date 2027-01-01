@@ -113,7 +113,7 @@ The upper MTD is what we want the rest of the Linux system to use.
 
 These are normal Linux MTD devices provided by some NAND controller/flash driver.
 
-ufedm takes one of these and calls it the backend/backing MTD - this is
+ufedm takes one of these and calls it the backing MTD - this is
 the device that ultimately performs the actual flash operation.
 
 ### Proxy devices
