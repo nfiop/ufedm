@@ -330,7 +330,6 @@ static int verify_nand_memory_organization(
 {
 	u32 total_page_size;
 	u32 erasesize;
-	u64 total_size;
 
 	if ((memorg->pages_per_eraseblock == 0) || (memorg->eraseblocks_cnt == 0))
 		return -EINVAL;
