@@ -130,7 +130,13 @@ static void complete_request_locked(struct proxy_requests_queue *q,
 	 * upper MTD device and not here.
 	 */
 	WARN_ON(slot->state != PROXY_IO_SLOT_STATE_PENDING_USER);
-	slot->status = positive_errno;
+
+	/* The MTD layer only treats negative values as errors. The errno can
+	 * come from userspace, so don't let a bogus value through.
+	 */
+	if (positive_errno > MAX_ERRNO)
+		positive_errno = EIO;
+	slot->status = -(int)positive_errno;
 	slot->state = PROXY_IO_SLOT_STATE_ALLOCATED;
 	complete(&slot->done);
 }
