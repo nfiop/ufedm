@@ -335,6 +335,9 @@ static int verify_nand_memory_organization(
 	if ((memorg->pages_per_eraseblock == 0) || (memorg->eraseblocks_cnt == 0))
 		return -EINVAL;
 
+	if (memorg->eraseblocks_cnt > SZ_1M)
+        return -EINVAL;
+
 	if (memorg->page_datasize < 512 || memorg->page_datasize > SZ_16K ||
 	    !is_power_of_2(memorg->page_datasize))
 		return -EINVAL;
