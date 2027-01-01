@@ -300,6 +300,10 @@ static void destroy_queue_slots(
     struct proxy_requests_queue *q, size_t max_slot_idx)
 {
 	for (size_t idx = 0; idx < max_slot_idx; idx++) {
+		/* Userspace might have exited without unregistering its
+		 * eventfd, so drop our reference to it, if there's any.
+		 */
+		proxy_eventfd_ctx_unregister(&q->req_pkt_slots[idx].efd);
 		kvfree(q->req_pkt_slots[idx].shadow_data_and_oob_buf);
 		q->req_pkt_slots[idx].parentq = NULL;
 	}
@@ -333,6 +337,7 @@ static int initalize_queue_slots(
 		INIT_LIST_HEAD(&slot->allocated_node);
 		slot->slot_idx = idx;
 		init_completion(&slot->done);
+		spin_lock_init(&slot->efd.lock);
 		slot->parentq = q;
 	}
 
