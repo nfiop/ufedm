@@ -771,10 +771,14 @@ int proxy_device_erase_backing_mtd(
 	u32 remainder;
 	u64 quotient;
 	struct erase_info *erase;
-	struct mtd_info *backing;
+	struct mtd_info *backing = dev->backing_dev;
 
-	backing = dev->backing_dev;
-	BUG_ON(backing == NULL);
+	/* Virtual devices don't have backing, and virtual devices are
+	 * controlled by userspace anyway, so let's not pretend that we need
+	 * this kind of ioctl in such configuration anyway.
+	 */
+	if (!backing)
+		return -EINVAL;
 
 	quotient = div_u64_rem(req->offset, backing->erasesize, &remainder);
 	if (remainder != 0)

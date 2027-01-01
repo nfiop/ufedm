@@ -233,6 +233,16 @@ static bool backing_mtd_in_use_locked(const struct mtd_info *backing)
 	return false;
 }
 
+static int proxy_device_initialize_internals(struct ufedm_proxy_device *dev,
+    u32 new_id, struct mtd_info *backing_nand_mtd)
+{
+	dev->id = new_id;
+	dev->backing_dev = backing_nand_mtd;
+	dev->devno = MKDEV(MAJOR(s_proxy_dev_class.devno), new_id);
+	dev->device.devt = dev->devno;
+	return dev_set_name(&dev->device, "ufedm_proxy%u", new_id);
+}
+
 int proxy_device_add_new_non_virtaul_device(
     u32 *id, struct nand_device *backing)
 {
@@ -273,11 +283,7 @@ int proxy_device_add_new_non_virtaul_device(
 	/* Set this before the upper MTD is registered, as it can be used
 	 * immediately after that.
 	 */
-	dev->id = new_id;
-	dev->backing_dev = backing_nand_mtd;
-	dev->devno = MKDEV(MAJOR(s_proxy_dev_class.devno), new_id);
-	dev->device.devt = dev->devno;
-	ret = dev_set_name(&dev->device, "ufedm_proxy%u", new_id);
+	ret = proxy_device_initialize_internals(dev, new_id, backing_nand_mtd);
 	if (ret != 0)
 		goto failed_proxy_device_create;
 
@@ -308,6 +314,174 @@ failed_proxy_device_create:
 failed_unlock:
 	mutex_unlock(&devices_lock);
 	put_mtd_device(backing_nand_mtd);
+	put_device(&dev->device);
+	return ret;
+}
+
+static int verify_nand_memory_organization(
+    const struct uapi_nand_memory_organization *memorg)
+{
+	u32 total_page_size;
+	u32 erasesize;
+	u64 total_size;
+	/* I've never seen a page with data size not a of multiply of 512 */
+	if ((memorg->page_datasize % 512) != 0 || (memorg->page_datasize / 512))
+		return -EINVAL;
+
+	/* I've never seen a page with data size which is not 512 and is not a
+	 * multiply of 2 - Notable examples are 2048 and 4096 bytes of data per
+	 * page.
+	 */
+	if (memorg->page_datasize != 512 &&
+	    (((memorg->page_datasize / 512) % 2) != 0)) {
+		return -EINVAL;
+	}
+
+	if (check_add_overflow(
+		memorg->page_datasize, memorg->page_oobsize, &total_page_size))
+		return -EINVAL;
+
+	if (check_mul_overflow(
+		total_page_size, memorg->pages_per_eraseblock, &erasesize))
+		return -EINVAL;
+
+	if (check_mul_overflow(
+		(u64)erasesize, (u64)memorg->eraseblocks_cnt, &total_size))
+		return -EINVAL;
+
+	return 0;
+}
+
+static int upper_mtd_create_virtual_device(struct upper_mtd *dev,
+    struct ufedm_proxy_device *proxy_dev,
+    const struct uapi_nand_memory_organization *memorg)
+{
+	int ret;
+	struct mtd_info *mtd;
+	mutex_init(&dev->lock);
+
+	ret = upper_mtd_virtual_nand_dev_init(dev, memorg);
+	if (ret != 0)
+		return ret;
+
+	mtd = nanddev_to_mtd(&dev->base);
+
+	/* Basic identity */
+	mtd->name = "upper-mtd";
+	mtd->flags = MTD_WRITEABLE;
+	mtd->erasesize = memorg->pages_per_eraseblock * memorg->page_datasize;
+	mtd->writesize = memorg->page_datasize;
+	mtd->size = mul_u32_u32(memorg->eraseblocks_cnt, mtd->erasesize);
+
+	upper_mtd_set_callbacks(dev);
+	mtd->owner = THIS_MODULE;
+
+	/* oobsize is initialized by nanddev_init, but I/O operations, in
+	 * MTD_AUTO_OOB mode, might check oobavail instead.
+	 * The important thing is to remember that we remain in control, and
+	 * adjusting the OOB "available" range in runtime is not something we
+	 * would want to do, but reporting a different size is possible.
+	 * See upper_mtd read callback to learn more about such scenario.
+	 */
+	mtd->oobavail = mtd->oobsize = memorg->page_oobsize;
+
+	mtd->priv = proxy_dev;
+
+	ret = mtd_device_register(mtd, NULL, 0);
+	if (ret != 0) {
+		pr_err("ufedm: failed to register upper MTD\n");
+		return ret;
+	}
+
+	return 0;
+}
+
+static void init_mtd_info_with_uapi_src(struct ufedm_proxy_device *dev,
+    const struct uapi_nand_memory_organization *memorg)
+{
+	u64 total_size;
+
+	/* Sentinel value */
+	dev->mtd_info.backing_mtd_index = (u32)-1;
+
+	dev->mtd_info.flash_page_size =
+	    memorg->page_datasize + memorg->page_oobsize;
+	dev->mtd_info.flash_oob_size = memorg->page_oobsize;
+	dev->mtd_info.flash_pages_per_sector_cnt = memorg->pages_per_eraseblock;
+	dev->mtd_info.flash_erase_sector_size =
+	    memorg->pages_per_eraseblock * memorg->page_datasize;
+	dev->mtd_info.flash_sectors_cnt = memorg->eraseblocks_cnt;
+
+	total_size = mul_u32_u32(
+	    memorg->eraseblocks_cnt, dev->mtd_info.flash_erase_sector_size);
+	dev->mtd_info.flash_size = total_size;
+
+	memset(dev->mtd_info.reserved, 0, sizeof(__u32) * 3);
+}
+
+int proxy_device_add_new_virtaul_device(
+    u32 *id, const struct uapi_nand_memory_organization *src_memorg)
+{
+	int ret;
+	u32 new_id;
+	struct ufedm_proxy_device *dev;
+
+	ret = verify_nand_memory_organization(src_memorg);
+	if (ret < 0)
+		return ret;
+
+	dev = kzalloc(sizeof(*dev), GFP_KERNEL);
+	if (!dev) {
+		return -ENOMEM;
+	}
+
+	/* From now on, only put_device() may free this struct. */
+	device_initialize(&dev->device);
+	dev->device.class = s_proxy_dev_class.device_class;
+	dev->device.release = proxy_device_release;
+
+	mutex_lock(&devices_lock);
+
+	ret =
+	    xa_alloc(&devices, &new_id, dev, XA_LIMIT(0, UINT_MAX), GFP_KERNEL);
+	if (ret != 0) {
+		goto failed_unlock;
+	}
+
+	/* Set this before the upper MTD is registered, as it can be used
+	 * immediately after that.
+	 */
+	ret = proxy_device_initialize_internals(dev, new_id, NULL);
+	if (ret != 0)
+		goto failed_proxy_device_create;
+
+	/* Data bytes per page, OOB size not included */
+	dev->page_data_size = src_memorg->page_datasize;
+	dev->page_oob_size = src_memorg->page_oobsize;
+
+	init_mtd_info_with_uapi_src(dev, src_memorg);
+	ret = proxy_device_create_locked(dev);
+	if (ret != 0)
+		goto failed_proxy_device_create;
+
+	ret = upper_mtd_create_virtual_device(
+	    &dev->upper_mtd_dev, dev, src_memorg);
+	if (ret != 0) {
+		proxy_device_destroy(dev);
+		remove_device_from_array(new_id);
+		mutex_unlock(&devices_lock);
+		return ret;
+	}
+
+	*id = new_id;
+
+	mutex_unlock(&devices_lock);
+	return 0;
+
+failed_proxy_device_create:
+	xa_erase(&devices, new_id);
+failed_unlock:
+	mutex_unlock(&devices_lock);
 	put_device(&dev->device);
 	return ret;
 }

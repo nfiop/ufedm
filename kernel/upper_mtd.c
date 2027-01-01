@@ -121,10 +121,12 @@ static int upper_read_oob(
 	BUG_ON(proxy_dev->page_data_size == 0);
 	BUG_ON(proxy_dev->page_oob_size == 0);
 
-	nand = mtd_to_nanddev(proxy_dev->backing_dev);
+	/* For virtual proxy MTDs, backing can be NULL, but the
+	 * nand pointer can't be, because we need it for the iterator,
+	 * so it might be a fake backing device.
+	 */
+	nand = &proxy_dev->upper_mtd_dev.base;
 	BUG_ON(nand == NULL);
-
-	/* Backend can be NULL if the proxy is a virtual one */
 	backing = dev->backing;
 
 	ret = proxy_device_get_slot(proxy_dev, NAND_PAGE_READ, &slot);
@@ -320,7 +322,7 @@ static int upper_write_oob(
 	 * nand pointer can't be, because we need it for the iterator,
 	 * so it might be a fake backing device.
 	 */
-	nand = mtd_to_nanddev(proxy_dev->backing_dev);
+	nand = &proxy_dev->upper_mtd_dev.base;
 	backing = dev->backing;
 	BUG_ON(nand == NULL);
 
@@ -455,24 +457,66 @@ static const struct nand_ops upper_nand_ops = {
     .isbad = upper_nand_isbad,
 };
 
-static void copy_nand_device_mem_organization(
-    const struct nand_device *src, struct nand_device *dest)
+static int upper_mtd_nand_dev_init(
+    struct upper_mtd *dev, const struct nand_memory_organization *src_memorg)
 {
-	struct nand_memory_organization *src_memorg =
-	    nanddev_get_memorg((struct nand_device *)src);
-	struct nand_memory_organization *dest_memorg = nanddev_get_memorg(dest);
+	struct nand_memory_organization *dest_memorg;
+
+	dest_memorg = nanddev_get_memorg(&dev->base);
 	memcpy(
 	    dest_memorg, src_memorg, sizeof(struct nand_memory_organization));
+
+	return nanddev_init(&dev->base, &upper_nand_ops, THIS_MODULE);
+}
+
+static int upper_mtd_nand_dev_init_with_uapi_source(struct upper_mtd *dev,
+    const struct uapi_nand_memory_organization *src_memorg)
+{
+	struct nand_memory_organization *dest_memorg;
+
+	/* At this point, we have checked the source memorg
+	 * (with verify_nand_memory_organization) so just apply it here.
+	 */
+	dest_memorg = nanddev_get_memorg(&dev->base);
+	*dest_memorg = (struct nand_memory_organization){
+	    .bits_per_cell = src_memorg->bits_per_cell,
+	    .pagesize = src_memorg->page_datasize,
+	    .oobsize = src_memorg->page_oobsize,
+	    .pages_per_eraseblock = src_memorg->pages_per_eraseblock,
+	    .eraseblocks_per_lun = src_memorg->eraseblocks_cnt,
+	    .max_bad_eraseblocks_per_lun = src_memorg->max_bad_eraseblocks_cnt,
+	    .planes_per_lun = 1,
+	    .luns_per_target = 1,
+	    .ntargets = 1,
+	};
+
+	return nanddev_init(&dev->base, &upper_nand_ops, THIS_MODULE);
 }
 
 int upper_mtd_non_virtual_nand_dev_init(
     struct upper_mtd *dev, struct nand_device *backing)
 {
 	int ret;
-	copy_nand_device_mem_organization(backing, &dev->base);
-	ret = nanddev_init(&dev->base, &upper_nand_ops, THIS_MODULE);
+	struct nand_memory_organization *src_memorg =
+	    nanddev_get_memorg((struct nand_device *)backing);
+
+	ret = upper_mtd_nand_dev_init(dev, src_memorg);
 	if (ret != 0) {
-		pr_err("ufedm: failed to init nand_device for upper MTD "
+		pr_err("ufedm: failed to init non virtual upper MTD "
+		       "with error %d (%pe)\n",
+		    ret, ERR_PTR(-ret));
+		return ret;
+	}
+	return ret;
+}
+
+int upper_mtd_virtual_nand_dev_init(
+    struct upper_mtd *dev, const struct uapi_nand_memory_organization *memorg)
+{
+	int ret;
+	ret = upper_mtd_nand_dev_init_with_uapi_source(dev, memorg);
+	if (ret != 0) {
+		pr_err("ufedm: failed to init virtual upper MTD "
 		       "with error %d (%pe)\n",
 		    ret, ERR_PTR(-ret));
 		return ret;
@@ -525,6 +569,8 @@ static int upper_erase(struct mtd_info *mtd, struct erase_info *instr)
 			return ret;
 		}
 
+		if (!upper_mtd_dev->backing)
+			continue;
 		cur_instr.addr = cur;
 		ret = mtd_erase(upper_mtd_dev->backing, &cur_instr);
 		if (ret < 0) {

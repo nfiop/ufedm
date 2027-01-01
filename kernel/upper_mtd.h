@@ -29,5 +29,7 @@ void upper_mtd_set_virtual_dev_callbacks(struct upper_mtd *dev);
 
 int upper_mtd_non_virtual_nand_dev_init(
     struct upper_mtd *dev, struct nand_device *backing);
+int upper_mtd_virtual_nand_dev_init(
+    struct upper_mtd *dev, const struct uapi_nand_memory_organization *memorg);
 
 #endif

@@ -172,13 +172,10 @@ static long proxy_chrdev_ioctl(
 {
 	int ret;
 	struct ufedm_proxy_device *proxy_dev = filp->private_data;
-	struct mtd_info *backing;
 
 	WARN_ON(proxy_dev == NULL);
 	if (proxy_dev == NULL)
 		return -EIO;
-
-	backing = proxy_dev->backing_dev;
 
 	switch (cmd) {
 	case PROXY_IOC_GET_STATS: {

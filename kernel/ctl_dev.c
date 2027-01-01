@@ -158,8 +158,9 @@ static long proxy_ctl_chrdev_ioctl(
 			goto exit;
 		}
 
-		/* If this is successful, we essentially donate a ref to the
-		 * backing MTD */
+		/* We actually donate a ref to the backing MTD, so it's
+		 * responsible for dropping that ref if it failed.
+		 */
 		ret = proxy_device_add_new_non_virtaul_device(
 		    &tmp.new_proxy_dev_index, nanddev);
 		if (ret < 0) {
@@ -183,8 +184,31 @@ static long proxy_ctl_chrdev_ioctl(
 	}
 
 	case PROXY_CTL_IOC_CREATE_VIRTUAL_MTD: {
-		/* Not implemented yet. */
-		return -EOPNOTSUPP;
+		struct proxy_virtual_nand_device_desc tmp;
+
+		if (copy_from_user(&tmp, (int __user *)arg, sizeof(tmp)))
+			return -EFAULT;
+
+		ret = proxy_device_add_new_virtaul_device(
+		    &tmp.new_index.proxy_dev_index, &tmp.memorg);
+		if (ret < 0) {
+			goto exit;
+		}
+
+		if (copy_to_user((void __user *)arg, &tmp, sizeof(tmp))) {
+			/* This is weird, but it can fail, in which such case,
+			 * we just go on */
+			if (proxy_device_try_put_last(
+				tmp.new_index.proxy_dev_index) < 0) {
+				pr_warn("ufedm: copy_to_user failed, and some "
+					"user already opened the proxy dev");
+			}
+			ret = -EFAULT;
+			goto exit;
+		}
+
+		ret = 0;
+		goto exit;
 	}
 
 	case PROXY_CTL_IOC_GET_BACKING_MTD_INFO: {

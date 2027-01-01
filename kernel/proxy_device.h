@@ -237,6 +237,9 @@ struct ufedm_proxy_device {
 int proxy_device_add_new_non_virtaul_device(
     u32 *id, struct nand_device *backing);
 
+int proxy_device_add_new_virtaul_device(
+    u32 *id, const struct uapi_nand_memory_organization *src_memorg);
+
 int proxy_device_class_init(void);
 void proxy_device_class_exit(void);
 
