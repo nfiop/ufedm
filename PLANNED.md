@@ -46,8 +46,9 @@ However, it is really becomes just a "raw"-access MTD then, with no actual justi
 
 In dynamic mode, a special device node called /dev/ufedm_proxy_ctl which is reponsible for 2 roles -
   1. Creating and destroying of proxy MTDs
-  2. Be an auxiliary communication channel for requests to virtual proxy MTDs,
-     such as block erasure, bad block marking, etc.
+  2. Be an auxiliary communication channel for requests to proxy MTDs. Checking and
+     marking of bad blocks already works this way, block erasure on virtual
+     proxy MTDs should follow.
 
 ### Static vs Dynamic mode - Use cases & examples
 

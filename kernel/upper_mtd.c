@@ -11,6 +11,7 @@
 #include <linux/mtd/nand.h>
 #include <linux/vmalloc.h>
 
+#include "ctl_aux.h"
 #include "proxy_device.h"
 #include "proxy_io.h"
 #include "proxy_shm.h"
@@ -512,6 +513,40 @@ int upper_mtd_non_virtual_nand_dev_init(
 	return 0;
 }
 
+/* The bad block table is managed by userspace, so the backing MTD is never
+ * involved here.
+ */
+static int upper_block_isbad(struct mtd_info *mtd, loff_t offs)
+{
+	int ret;
+	u64 result;
+	struct ufedm_proxy_device *dev = mtd->priv;
+
+	ret = proxy_ctl_aux_request(dev->id, PROXY_CTL_EVENT_TYPE_IS_BLOCK_BAD,
+	    offs - mtd_mod_by_eb(offs, mtd), &result);
+	if (ret < 0)
+		return ret;
+
+	if (result > 1) {
+		pr_warn_ratelimited("ufedm: invalid result for a bad block "
+				    "check (%llu, should be 0 or 1)\n",
+		    result);
+		return -EINVAL;
+	}
+
+	return result;
+}
+
+static int upper_block_markbad(struct mtd_info *mtd, loff_t offs)
+{
+	u64 result;
+	struct ufedm_proxy_device *dev = mtd->priv;
+
+	return proxy_ctl_aux_request(dev->id,
+	    PROXY_CTL_EVENT_TYPE_MARK_BLOCK_BAD,
+	    offs - mtd_mod_by_eb(offs, mtd), &result);
+}
+
 void upper_mtd_set_callbacks(struct upper_mtd *dev)
 {
 	struct mtd_info *mtd;
@@ -521,4 +556,6 @@ void upper_mtd_set_callbacks(struct upper_mtd *dev)
 	mtd->_get_device = upper_mtd_get_device;
 	mtd->_put_device = upper_mtd_put_device;
 	mtd->_erase = upper_erase;
+	mtd->_block_isbad = upper_block_isbad;
+	mtd->_block_markbad = upper_block_markbad;
 }

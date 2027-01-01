@@ -20,6 +20,7 @@
 #include "linux-proxy-mtd/defs.h"
 #include "linux-proxy-mtd/proxy_ctl_ioctl.h"
 
+#include "ctl_aux.h"
 #include "ctl_dev.h"
 #include "proxy_device.h"
 
@@ -50,12 +51,16 @@ static int proxy_ctl_chrdev_open(struct inode *inode, struct file *filp)
 	}
 
 	filp->private_data = &s_proxy_ctl_dev_class.dev;
+	proxy_ctl_aux_connect();
 	return 0;
 }
 
 static int proxy_ctl_chrdev_release(struct inode *inode, struct file *filp)
 {
 	struct ufedm_proxy_ctl_device *dev = filp->private_data;
+
+	/* Do this before allowing the next open */
+	proxy_ctl_aux_disconnect();
 	atomic_set(&dev->already_open, 0);
 	return 0;
 }
@@ -209,6 +214,9 @@ static const struct file_operations fops = {
     .owner = THIS_MODULE,
     .open = proxy_ctl_chrdev_open,
     .release = proxy_ctl_chrdev_release,
+    .read = proxy_ctl_aux_read,
+    .write = proxy_ctl_aux_write,
+    .poll = proxy_ctl_aux_poll,
     .unlocked_ioctl = proxy_ctl_chrdev_ioctl,
 };
 

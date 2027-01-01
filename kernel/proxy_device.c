@@ -270,6 +270,10 @@ int proxy_device_add_new_non_virtaul_device(
 		goto failed_unlock;
 	}
 
+	/* Set this before the upper MTD is registered, as it can be used
+	 * immediately after that.
+	 */
+	dev->id = new_id;
 	dev->backing_dev = backing_nand_mtd;
 	dev->devno = MKDEV(MAJOR(s_proxy_dev_class.devno), new_id);
 	dev->device.devt = dev->devno;
@@ -294,7 +298,6 @@ int proxy_device_add_new_non_virtaul_device(
 		return ret;
 	}
 
-	dev->id = new_id;
 	*id = new_id;
 
 	mutex_unlock(&devices_lock);

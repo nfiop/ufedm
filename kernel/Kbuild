@@ -1,6 +1,7 @@
 obj-m := ufedm.o
 
 ufedm-y := init.o \
+           ctl_aux.o \
            ctl_dev.o \
            eventfd.o \
            proxy_io.o \
