@@ -504,7 +504,7 @@ int upper_mtd_non_virtual_nand_dev_init(
 	if (ret != 0) {
 		pr_err("ufedm: failed to init non virtual upper MTD "
 		       "with error %d (%pe)\n",
-		    ret, ERR_PTR(-ret));
+		    ret, ERR_PTR(ret));
 		return ret;
 	}
 	return ret;
@@ -518,7 +518,7 @@ int upper_mtd_virtual_nand_dev_init(
 	if (ret != 0) {
 		pr_err("ufedm: failed to init virtual upper MTD "
 		       "with error %d (%pe)\n",
-		    ret, ERR_PTR(-ret));
+		    ret, ERR_PTR(ret));
 		return ret;
 	}
 
