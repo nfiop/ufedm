@@ -20,7 +20,7 @@
 int main(int argc, char **argv)
 {
 	struct proxy_mtd_attach_desc attach_desc;
-	int fd = open("/dev/ufedm_proxyctl");
+	int fd = open("/dev/ufedm_proxyctl", O_RDWR);
 	if (fd < 0) {
 		return 1;
 	}
