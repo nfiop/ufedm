@@ -771,12 +771,13 @@ int proxy_device_erase_backing_mtd(
 	u32 remainder;
 	u64 quotient;
 	struct erase_info *erase;
-	struct mtd_info *backing = dev->backing_dev;
+	struct mtd_info *backing;
 
 	/* Virtual devices don't have backing, and virtual devices are
 	 * controlled by userspace anyway, so let's not pretend that we need
 	 * this kind of ioctl in such configuration anyway.
 	 */
+	backing = nanddev_to_mtd(dev->backing_dev.master_nand);
 	if (!backing)
 		return -EINVAL;
 

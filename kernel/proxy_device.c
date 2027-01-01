@@ -128,8 +128,7 @@ static void proxy_device_destroy(struct ufedm_proxy_device *dev)
 	proxy_device_destroy_shared_memory(&dev->shm_mapping);
 	destroy_io_queues(dev);
 
-	if (dev->backing_dev)
-		put_mtd_device(dev->backing_dev);
+	put_backing_chip(&dev->backing_dev);
 }
 
 static int upper_mtd_create_device(struct upper_mtd *dev,
@@ -224,7 +223,7 @@ static void remove_device_from_array(unsigned long id)
  * iteration is enough. Each proxy holds a reference to its backing MTD, so
  * comparing pointers is safe.
  */
-static bool backing_mtd_in_use_locked(const struct mtd_info *backing)
+static bool backing_mtd_in_use_locked(const struct backing_chip *chip)
 {
 	struct ufedm_proxy_device *dev;
 	unsigned long index;
@@ -233,34 +232,39 @@ static bool backing_mtd_in_use_locked(const struct mtd_info *backing)
 
 	xa_for_each(&devices, index, dev)
 	{
-		if (dev->backing_dev == backing)
+		/* Compare master MTDs, partitions are not interesting. */
+		if (dev->backing_dev.master_nand == chip->master_nand)
 			return true;
 	}
 
 	return false;
 }
 
-static int proxy_device_initialize_internals(struct ufedm_proxy_device *dev,
-    u32 new_id, struct mtd_info *backing_nand_mtd)
+static int proxy_device_initialize_internals(
+    struct ufedm_proxy_device *dev, u32 new_id, const struct backing_chip *chip)
 {
 	dev->id = new_id;
-	dev->backing_dev = backing_nand_mtd;
+
+	if (chip) {
+		dev->backing_dev.master_nand = chip->master_nand;
+		dev->backing_dev.ref_mtd = chip->ref_mtd;
+	}
+
 	dev->devno = MKDEV(MAJOR(s_proxy_dev_class.devno), new_id);
 	dev->device.devt = dev->devno;
 	return dev_set_name(&dev->device, "ufedm_proxy%u", new_id);
 }
 
-int proxy_device_add_new_non_virtual_device(
-    u32 *id, struct nand_device *backing)
+int proxy_device_add_new_non_virtual_device(u32 *id, struct backing_chip *chip)
 {
 	int ret;
 	u32 new_id;
 	struct ufedm_proxy_device *dev;
-	struct mtd_info *backing_nand_mtd = nanddev_to_mtd(backing);
+	struct mtd_info *backing_nand_mtd = chip->ref_mtd;
 
 	dev = kzalloc(sizeof(*dev), GFP_KERNEL);
 	if (!dev) {
-		put_mtd_device(backing_nand_mtd);
+		put_backing_chip(chip);
 		return -ENOMEM;
 	}
 
@@ -274,7 +278,7 @@ int proxy_device_add_new_non_virtual_device(
 	/* Keep this in the same locked section as xa_alloc, otherwise two
 	 * concurrent attaches could both pass the check.
 	 */
-	if (backing_mtd_in_use_locked(backing_nand_mtd)) {
+	if (backing_mtd_in_use_locked(chip)) {
 		pr_err("ufedm: mtd%d already has a proxy device\n",
 		    backing_nand_mtd->index);
 		ret = -EEXIST;
@@ -290,20 +294,21 @@ int proxy_device_add_new_non_virtual_device(
 	/* Set this before the upper MTD is registered, as it can be used
 	 * immediately after that.
 	 */
-	ret = proxy_device_initialize_internals(dev, new_id, backing_nand_mtd);
+	ret = proxy_device_initialize_internals(dev, new_id, chip);
 	if (ret != 0)
 		goto failed_proxy_device_create;
 
 	/* Data bytes per page, OOB size not included */
-	dev->page_data_size = nanddev_page_size(backing);
-	dev->page_oob_size = nanddev_per_page_oobsize(backing);
+	dev->page_data_size = nanddev_page_size(chip->master_nand);
+	dev->page_oob_size = nanddev_per_page_oobsize(chip->master_nand);
 
-	init_mtd_info(dev, backing);
+	init_mtd_info(dev, chip->master_nand);
 	ret = proxy_device_create_locked(dev);
 	if (ret != 0)
 		goto failed_proxy_device_create;
 
-	ret = upper_mtd_create_device(&dev->upper_mtd_dev, backing, dev);
+	ret = upper_mtd_create_device(
+	    &dev->upper_mtd_dev, chip->master_nand, dev);
 	if (ret != 0) {
 		proxy_device_destroy(dev);
 		remove_device_from_array(new_id);
@@ -320,7 +325,7 @@ failed_proxy_device_create:
 	xa_erase(&devices, new_id);
 failed_unlock:
 	mutex_unlock(&devices_lock);
-	put_mtd_device(backing_nand_mtd);
+	put_backing_chip(chip);
 	put_device(&dev->device);
 	return ret;
 }

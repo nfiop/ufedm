@@ -178,6 +178,21 @@ struct ufedm_shm_mapping {
 	void *kaddr;
 };
 
+struct backing_chip {
+	struct nand_device *master_nand;
+	/* A ref'd MTD can be a partition that spans the whole master MTD
+	 * or just the master MTD.
+	 */
+	struct mtd_info *ref_mtd;
+};
+
+static inline void put_backing_chip(struct backing_chip *chip)
+{
+	/* Virtual devices should not have a backing */
+	if (chip->ref_mtd)
+		put_mtd_device(chip->ref_mtd);
+}
+
 struct ufedm_proxy_device {
 	/* This holds the reference count for the memory of this struct. The
 	 * cdev below keeps a reference to it, because the kernel still uses
@@ -200,7 +215,7 @@ struct ufedm_proxy_device {
 	 * A virtual proxy MTD doesn't have a backing, and instead it just
 	 * forwards requests to userspace.
 	 */
-	struct mtd_info *backing_dev;
+	struct backing_chip backing_dev;
 	/* We cache the sizes for I/O operations. This is a small optimization
 	 * that might not be necessary.
 	 * We also assume no hotplug capabilities whatsoever.
@@ -234,8 +249,7 @@ struct ufedm_proxy_device {
 };
 
 /* Takes over the caller's reference to the backing MTD, also on failure. */
-int proxy_device_add_new_non_virtual_device(
-    u32 *id, struct nand_device *backing);
+int proxy_device_add_new_non_virtual_device(u32 *id, struct backing_chip *chip);
 
 int proxy_device_add_new_virtual_device(
     u32 *id, const struct uapi_nand_memory_organization *src_memorg);

@@ -65,8 +65,30 @@ static int proxy_ctl_chrdev_release(struct inode *inode, struct file *filp)
 	return 0;
 }
 
-static int open_backing_mtd_device(struct nand_device **nandp, uint mtd_index)
+static bool spans_whole_master(struct mtd_info *mtd, struct mtd_info *master)
 {
+	/* The size in SLC mode is different from the real one */
+	if (mtd->flags & MTD_SLC_ON_MLC_EMULATION)
+		return false;
+
+	return mtd_get_master_ofs(mtd, 0) == 0 && mtd->size == master->size;
+}
+
+static bool master_has_multiple_partitions(struct mtd_info *master)
+{
+	struct mtd_info *part;
+	unsigned int count = 0;
+
+	mutex_lock(&master->master.partitions_lock);
+	list_for_each_entry(part, &master->partitions, part.node) count++;
+	mutex_unlock(&master->master.partitions_lock);
+
+	return count != 1;
+}
+
+static int open_backing_mtd_device(struct backing_chip *chip, uint mtd_index)
+{
+	struct nand_chip *nand_chip;
 	struct nand_device *nanddev;
 
 	/* We call this __master to distinguish this - we don't hold
@@ -100,20 +122,39 @@ static int open_backing_mtd_device(struct nand_device **nandp, uint mtd_index)
 
 	/* This should not increment the refcount on the master, in case
 	 * we don't hold it already!
+	 * We also do allow attaching to partitions that span over their entire
+	 * master range, because apparently many Linux distributions don't use
+	 * CONFIG_MTD_PARTITIONED_MASTER option, so we are left with no
+	 * user-exposed master MTD.
 	 */
 	__master = mtd_get_master(mtd);
 	if (mtd != __master) {
-		pr_err("ufedm: failed to open mtd%d, is not a master MTD!\n",
-		    mtd_index);
-		put_mtd_device(mtd);
-		return -EOPNOTSUPP;
+		if (!spans_whole_master(mtd, __master)) {
+			pr_err("ufedm: failed to open mtd%d, is not a master "
+			       "MTD, nor "
+			       "a partition that spans it!\n",
+			    mtd_index);
+			put_mtd_device(mtd);
+			return -EOPNOTSUPP;
+		}
+
+		if (master_has_multiple_partitions(__master)) {
+			pr_warn_ratelimited(
+			    "ufedm: chosen mtd%d is a partition and its "
+			    "master has more partitions. You have been "
+			    "warned.\n",
+			    mtd_index);
+		}
 	}
+
+	chip->ref_mtd = mtd;
+	mtd = __master;
 
 	if (!(mtd->type == MTD_NANDFLASH || mtd->type == MTD_MLCNANDFLASH)) {
 		pr_err(
 		    "ufedm: failed to open mtd%d, is not a NAND flash chip!\n",
 		    mtd_index);
-		put_mtd_device(mtd);
+		put_mtd_device(chip->ref_mtd);
 		return -EINVAL;
 	}
 
@@ -136,22 +177,22 @@ static int open_backing_mtd_device(struct nand_device **nandp, uint mtd_index)
 	 * NAND flash chip or not.
 	 */
 	if (nanddev->ecc.defaults.engine_type == NAND_ECC_ENGINE_TYPE_ON_HOST) {
-		struct nand_chip *chip = mtd_to_nand(mtd);
+		nand_chip = mtd_to_nand(mtd);
 		/* We don't support NAND flash chips that need scrambling right
 		 * now. In case you still need to do I/O on such chip through
 		 * this module, consider re-compilation of the kernel for
 		 * actually disabling this flag temporarily and then re-try.
 		 */
-		if ((chip->options & NAND_NEED_SCRAMBLING)) {
+		if ((nand_chip->options & NAND_NEED_SCRAMBLING)) {
 			pr_err("ufedm: failed to open mtd%d, requires "
 			       "scrambling from the controller driver!\n",
 			    mtd_index);
-			put_mtd_device(mtd);
+			put_mtd_device(chip->ref_mtd);
 			return -EINVAL;
 		}
 	}
 
-	*nandp = nanddev;
+	chip->master_nand = nanddev;
 
 	pr_info("ufedm: opened NAND mtd%d (%s)\n", mtd->index, mtd->name);
 	return 0;
@@ -164,13 +205,13 @@ static long proxy_ctl_chrdev_ioctl(
 
 	switch (cmd) {
 	case PROXY_CTL_IOC_CREATE_MTD: {
-		struct nand_device *nanddev;
+		struct backing_chip chip;
 		struct proxy_mtd_attach_desc tmp;
 
 		if (copy_from_user(&tmp, (int __user *)arg, sizeof(tmp)))
 			return -EFAULT;
 
-		ret = open_backing_mtd_device(&nanddev, tmp.backing_mtd_index);
+		ret = open_backing_mtd_device(&chip, tmp.backing_mtd_index);
 		if (ret < 0) {
 			goto exit;
 		}
@@ -179,7 +220,7 @@ static long proxy_ctl_chrdev_ioctl(
 		 * responsible for dropping that ref if it failed.
 		 */
 		ret = proxy_device_add_new_non_virtual_device(
-		    &tmp.new_proxy_dev_index, nanddev);
+		    &tmp.new_proxy_dev_index, &chip);
 		if (ret < 0) {
 			goto exit;
 		}
