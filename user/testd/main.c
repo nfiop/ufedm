@@ -28,6 +28,8 @@
 #include "linux-proxy-mtd/shared_mem.h"
 #include "ufedm_proxy_dev.h"
 
+#include "aux_channel.h"
+
 extern int ecc_sw_hamming_calculate(const unsigned char *buf,
     unsigned int step_size, unsigned char *code, bool sm_order);
 extern int ecc_sw_hamming_correct(unsigned char *buf, unsigned char *read_ecc,
@@ -464,6 +466,7 @@ static void destroy_queues(int max_idx)
 int main(int argc, char **argv)
 {
 	int ret;
+	int aux_ret;
 	size_t initialized_queues_count;
 	struct timespec ts;
 
@@ -499,11 +502,24 @@ int main(int argc, char **argv)
 
 	initialized_queues_count = ret;
 
+	/* We can still do page I/O without this, for example if another
+	 * program already uses the proxy ctl device.
+	 */
+	aux_ret = aux_channel_start(state.fd, prog_params.verbose);
+	if (aux_ret < 0)
+		fprintf(stderr,
+		    "Can't answer bad block requests, failed to start the "
+		    "auxiliary channel: %s\n",
+		    strerror(-aux_ret));
+
 	ts.tv_sec = 0;
 	ts.tv_nsec = 100 * 1000 * 1000; // 100 ms
 	while (!atomic_load(&stop)) {
 		nanosleep(&ts, NULL);
 	}
+
+	if (aux_ret == 0)
+		aux_channel_stop();
 
 	destroy_queues(initialized_queues_count);
 
