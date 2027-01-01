@@ -1,4 +1,4 @@
-# Testing
+# Usage brief guide
 
 There are 2 options for testing of this repository and its components:
 
@@ -33,13 +33,16 @@ nand: ST Micro NAND 256MiB 1,8V 8-bit
 nand: 256 MiB, SLC, erase size: 128 KiB, page size: 2048, OOB size: 64
 ```
 
-Then attach this driver & specify the corresponding MTD index:
-```sh
-insmod build/kmod/ufedm.ko mtds=0
-```
-
 `nandsim` can technically simulate almost any NAND flash chip you might
 think of.
+
+Then attach this driver:
+```sh
+insmod build/kmod/ufedm.ko
+```
+
+You should use an appropriate userspace program to attach actual MTDs
+with this kernel module afterwards.
 
 ### Running in a VM
 
