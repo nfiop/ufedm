@@ -4,14 +4,11 @@
  */
 
 #include <errno.h>
+#include <unistd.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <sys/eventfd.h>
 #include <sys/ioctl.h>
-#include <unistd.h>
 
 /* Imported from libufedm-dev */
 #include "linux-proxy-mtd/proxy_ctl_ioctl.h"
@@ -20,6 +17,9 @@
 int main(int argc, char **argv)
 {
 	struct proxy_mtd_attach_desc attach_desc;
+	(void)argc;
+	(void)argv;
+
 	int fd = open("/dev/ufedm_proxyctl", O_RDWR);
 	if (fd < 0) {
 		return 1;

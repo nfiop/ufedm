@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.20)
 set(PROXY_UTESTS
     test_proxy_ioctls
     test_proxy_mmap
+    test_proxy_ctl_attach_nandsim
 )
 
 foreach(t ${PROXY_UTESTS})
