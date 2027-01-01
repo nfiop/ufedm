@@ -325,7 +325,7 @@ static int verify_nand_memory_organization(
 	u32 erasesize;
 	u64 total_size;
 	/* I've never seen a page with data size not a of multiply of 512 */
-	if ((memorg->page_datasize % 512) != 0 || (memorg->page_datasize / 512))
+	if ((memorg->page_datasize % 512) != 0)
 		return -EINVAL;
 
 	/* I've never seen a page with data size which is not 512 and is not a
