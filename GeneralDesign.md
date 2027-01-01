@@ -215,3 +215,10 @@ Userspace processes this raw page, performs any required ECC or data transformat
 and returns the requested data through the shared-memory slot. Thus, datalen and 
 ooblen represent the logical request size, not necessarily the size of the raw NAND
 data present in the shared-memory buffer.
+
+### The Auxiliary channel
+
+In the second revision of the kernel module, an aux channel was added
+via the proxy control device node - its main purpose to allow userspace
+to control other aspects of attached NAND flash memory like bad block
+marking, erasure, etc.
