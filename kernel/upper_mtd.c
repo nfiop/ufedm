@@ -177,6 +177,11 @@ static int upper_read_oob(
 		BUG_ON(iter.req.datalen > proxy_dev->page_data_size);
 		BUG_ON(iter.req.ooblen > proxy_dev->page_oob_size);
 
+		/* The iterator advances the position for each page, while `to`
+		 * always points to the start of the whole request.
+		 */
+		loff_t page_offs = nanddev_pos_to_offs(nand, &iter.req.pos);
+
 		// Start with a "cleaned-up" NAND shadow page buffer.
 		memset(slot->shadow_data_and_oob_buf, 0xFF,
 		    proxy_dev->page_data_size + proxy_dev->page_oob_size);
@@ -192,7 +197,7 @@ static int upper_read_oob(
 			/* We can also fail right here as well.
 			 * Common reasons are I/O issues in hardware, etc.
 			 */
-			ret = backing->_read_oob(backing, to, &raw_ops);
+			ret = backing->_read_oob(backing, page_offs, &raw_ops);
 			if (ret < 0)
 				goto exit;
 		}
@@ -268,7 +273,12 @@ static int upper_read_oob(
 			goto exit;
 		}
 
-		memcpy(iter.req.databuf.in, shm_slot->buf, iter.req.datalen);
+		/* The slot holds the whole page, so a read that doesn't start
+		 * on a page boundary has to skip the bytes before it.
+		 */
+		memcpy(iter.req.databuf.in,
+		    (const u8 *)shm_slot->buf + iter.req.dataoffs,
+		    iter.req.datalen);
 		memcpy(iter.req.oobbuf.in,
 		    (const u8 *)shm_slot->buf + proxy_dev->page_data_size,
 		    iter.req.ooblen);
@@ -300,6 +310,12 @@ static int upper_write_oob(
 	ret = ensure_safe_environment(mtd, ops, &proxy_dev, &dev);
 	if (ret < 0)
 		return ret;
+
+	/* We only program whole pages, so a write has to start on a page
+	 * boundary.
+	 */
+	if (mtd_mod_by_ws(to, mtd) != 0)
+		return -EINVAL;
 
 	page_oob_size = proxy_dev->page_oob_size;
 	page_data_size = proxy_dev->page_data_size;
@@ -383,6 +399,7 @@ static int upper_write_oob(
 			per_page_raw_ops.mode = MTD_OPS_RAW;
 			per_page_raw_ops.len = page_data_size;
 			per_page_raw_ops.ooblen = page_oob_size;
+			per_page_raw_ops.ooboffs = 0;
 			per_page_raw_ops.datbuf = shm_slot->buf;
 			per_page_raw_ops.oobbuf =
 			    shm_slot->buf + page_data_size;
@@ -390,8 +407,9 @@ static int upper_write_oob(
 			/* We can also fail right here as well.
 			 * Common reasons are I/O issues in hardware, etc.
 			 */
-			ret =
-			    backing->_write_oob(backing, to, &per_page_raw_ops);
+			ret = backing->_write_oob(backing,
+			    nanddev_pos_to_offs(nand, &iter.req.pos),
+			    &per_page_raw_ops);
 			if (ret < 0)
 				goto exit;
 		}
