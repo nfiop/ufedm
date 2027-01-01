@@ -486,30 +486,6 @@ static const struct nand_ops upper_nand_ops = {
     .isbad = upper_nand_isbad,
 };
 
-// static int upper_virtual_nand_erase(
-//     struct nand_device *nand, const struct nand_pos *pos)
-// {
-
-// }
-
-// static int upper_virtual_nand_markbad(
-//     struct nand_device *nand, const struct nand_pos *pos)
-// {
-
-// }
-
-// static bool upper_virtual_nand_isbad(
-//     struct nand_device *nand, const struct nand_pos *pos)
-// {
-
-// }
-
-// static const struct nand_ops upper_virtual_nand_ops = {
-//     .erase = upper_virtual_nand_erase,
-//     .markbad = upper_virtual_nand_markbad,
-//     .isbad = upper_virtual_nand_isbad,
-// };
-
 static void copy_nand_device_mem_organization(
     const struct nand_device *src, struct nand_device *dest)
 {
