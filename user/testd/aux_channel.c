@@ -39,7 +39,7 @@ static struct {
 static void handle_event(
     const struct proxy_ctl_event *event, struct proxy_ctl_user_reply *reply)
 {
-	u64 block = event->arg / aux.info.flash_erase_sector_size;
+	u64 block = event->arg;
 
 	memset(reply, 0, sizeof(*reply));
 	reply->seq_num = event->seq_num;
