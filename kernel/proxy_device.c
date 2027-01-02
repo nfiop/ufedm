@@ -338,6 +338,7 @@ static int verify_nand_memory_organization(
 {
 	u32 total_page_size;
 	u32 erasesize;
+	u32 total_pages;
 
 	if ((memorg->pages_per_eraseblock == 0) || (memorg->eraseblocks_cnt == 0))
 		return -EINVAL;
@@ -360,6 +361,10 @@ static int verify_nand_memory_organization(
 
 	if (check_mul_overflow(
 		total_page_size, memorg->pages_per_eraseblock, &erasesize))
+		return -EINVAL;
+
+	if (check_mul_overflow(memorg->pages_per_eraseblock,
+		memorg->eraseblocks_cnt, &total_pages))
 		return -EINVAL;
 
 	return 0;
